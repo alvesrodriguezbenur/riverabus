@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   CATEGORY_META,
   CitizenStopReport,
@@ -15,9 +16,15 @@ import {
   ActiveBus,
   getSimulatedActiveBuses,
   getStopArrivals,
+  haversineKm,
 } from "@/lib/hybridTracker";
 import {
+  fetchActiveLiveBuses,
+  fetchSupabaseStops,
+  LiveBusPingRow,
   loadLocalStopReports,
+  mergeUniqueStops,
+  subscribeToLiveBuses,
   syncPendingStopReports,
 } from "@/lib/supabase";
 import { RiveraMap } from "@/components/RiveraMap";
@@ -35,6 +42,8 @@ import {
   MapPinPlus,
   Radio,
   Search,
+  Settings,
+  Smartphone,
   Umbrella,
   Wifi,
   WifiOff,
@@ -47,11 +56,119 @@ type FilterOption =
   | "rural_interior"
   | "interdepartamental";
 
+function isValidCategory(cat: string): cat is TransitCategory {
+  return (
+    cat === "urbano" ||
+    cat === "suburbano" ||
+    cat === "rural_interior" ||
+    cat === "interdepartamental"
+  );
+}
+
+function liveRowToActiveBus(row: LiveBusPingRow, nowMs: number): ActiveBus {
+  const matchedRoute = RIVERA_ROUTES.find(
+    (r) => r.id === row.line_id || r.code === row.line_code
+  );
+  const direction: "ida" | "vuelta" = row.direction
+    .toLowerCase()
+    .includes("vuelta")
+    ? "vuelta"
+    : "ida";
+  const category: TransitCategory = isValidCategory(row.category)
+    ? row.category
+    : matchedRoute?.category ?? "urbano";
+
+  // Find closest stop along route (or department fallback) to compute ETA & progress
+  const routeStops = matchedRoute
+    ? (direction === "ida"
+        ? matchedRoute.stops
+        : [...matchedRoute.stops].reverse()
+      )
+        .map((st) => RIVERA_STOPS.find((s) => s.id === st.stopId))
+        .filter((s): s is TransitStop => Boolean(s))
+    : RIVERA_STOPS;
+
+  let closestStop: TransitStop | undefined = routeStops[0];
+  let closestIdx = 0;
+  let minDistKm = Infinity;
+
+  routeStops.forEach((st, idx) => {
+    const d = haversineKm(row.lat, row.lng, st.lat, st.lng);
+    if (d < minDistKm) {
+      minDistKm = d;
+      closestStop = st;
+      closestIdx = idx;
+    }
+  });
+
+  const nextStop =
+    routeStops.length > 1 && closestIdx < routeStops.length - 1
+      ? routeStops[closestIdx + 1]
+      : closestStop;
+
+  const progress =
+    routeStops.length > 1
+      ? Math.min(0.98, Math.max(0.05, closestIdx / (routeStops.length - 1)))
+      : 0.5;
+
+  const distToNextKm = nextStop
+    ? haversineKm(row.lat, row.lng, nextStop.lat, nextStop.lng)
+    : 1;
+  const effectiveSpeed = Math.max(18, row.speed_kmh || 25);
+  const etaToNextStopMin = Math.max(
+    1,
+    Math.round((distToNextKm / effectiveSpeed) * 60)
+  );
+
+  const updatedMs = new Date(row.updated_at).getTime();
+  const diffSec = Number.isFinite(updatedMs)
+    ? Math.max(0, Math.round((nowMs - updatedMs) / 1000))
+    : 0;
+  const ageLabel =
+    diffSec < 60
+      ? `Hace ${diffSec} seg`
+      : `Hace ${Math.max(1, Math.round(diffSec / 60))} min`;
+  const lastUpdatedLabel = `GPS Real • ${ageLabel}${
+    row.is_offline_sync ? " (sync rural)" : ""
+  }`;
+
+  const destinationBase = matchedRoute
+    ? direction === "ida"
+      ? matchedRoute.destination
+      : matchedRoute.origin
+    : row.line_name;
+
+  return {
+    id: `live-${row.vehicle_id}`,
+    routeId: matchedRoute?.id ?? row.line_id,
+    routeCode: row.line_code,
+    routeName: `${row.line_name} (EN VIVO)`,
+    operator: `${row.company} • ${row.vehicle_id}`,
+    category,
+    color: matchedRoute?.color ?? "#059669",
+    lat: row.lat,
+    lng: row.lng,
+    bearing: row.heading,
+    speedKmh: Math.max(0, Math.round(row.speed_kmh)),
+    progress,
+    direction,
+    trackingSource: row.source,
+    nextStopId: nextStop?.id ?? RIVERA_STOPS[0].id,
+    nextStopName: nextStop?.name ?? destinationBase,
+    etaToNextStopMin,
+    destination: destinationBase,
+    lastUpdatedLabel,
+  };
+}
+
 export default function RiveraBusPage() {
   const [lang, setLang] = useState<"es" | "pt">("es");
   const [isOnline, setIsOnline] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<FilterOption>("todos");
+  const [busDisplayMode, setBusDisplayMode] = useState<"hybrid" | "real_only">(
+    "hybrid"
+  );
   const [selectedStopId, setSelectedStopId] = useState<string | null>(null);
   const [selectedBusId, setSelectedBusId] = useState<string | null>(null);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
@@ -66,14 +183,27 @@ export default function RiveraBusPage() {
   } | null>(null);
 
   const [citizenReports, setCitizenReports] = useState<CitizenStopReport[]>([]);
-  const [activeBuses, setActiveBuses] = useState<ActiveBus[]>(() =>
+  const [supabaseStops, setSupabaseStops] = useState<TransitStop[]>([]);
+  const [liveRows, setLiveRows] = useState<LiveBusPingRow[]>([]);
+  const [tickNow, setTickNow] = useState<number>(() => Date.now());
+  const [simulatedBuses, setSimulatedBuses] = useState<ActiveBus[]>(() =>
     getSimulatedActiveBuses(Date.now())
   );
 
-  // Monitor online/offline status & load local citizen stops
+  // Monitor online/offline status, load local citizen stops & real Supabase stops (OSM + IDR + GTFS)
   useEffect(() => {
+    let active = true;
     setIsOnline(navigator.onLine);
     setCitizenReports(loadLocalStopReports());
+
+    const refreshSupabaseStops = async () => {
+      const remoteStops = await fetchSupabaseStops();
+      if (active) {
+        setSupabaseStops(remoteStops);
+      }
+    };
+
+    void refreshSupabaseStops();
 
     const handleOnline = () => {
       setIsOnline(true);
@@ -81,6 +211,7 @@ export default function RiveraBusPage() {
         if (count > 0) {
           setCitizenReports(loadLocalStopReports());
         }
+        void refreshSupabaseStops();
       });
     };
     const handleOffline = () => setIsOnline(false);
@@ -88,20 +219,61 @@ export default function RiveraBusPage() {
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
     return () => {
+      active = false;
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
+
+  // Load real-time GPS buses from Supabase + subscribe via Realtime + 8s fallback refresh
+  useEffect(() => {
+    let active = true;
+
+    const refreshLive = async () => {
+      const rows = await fetchActiveLiveBuses();
+      if (active) {
+        setLiveRows(rows);
+      }
+    };
+
+    void refreshLive();
+    const unsubscribe = subscribeToLiveBuses(() => {
+      void refreshLive();
+    });
+    const fallbackTimer = window.setInterval(() => {
+      void refreshLive();
+    }, 8000);
+
+    return () => {
+      active = false;
+      unsubscribe();
+      window.clearInterval(fallbackTimer);
     };
   }, []);
 
   // Update simulated hybrid bus positions every 2.5 seconds
   useEffect(() => {
     const interval = setInterval(() => {
-      setActiveBuses(getSimulatedActiveBuses(Date.now()));
+      const now = Date.now();
+      setTickNow(now);
+      setSimulatedBuses(getSimulatedActiveBuses(now));
     }, 2500);
     return () => clearInterval(interval);
   }, []);
 
-  // Combine official stops with citizen-mapped stops
+  const liveBuses: ActiveBus[] = useMemo(
+    () => liveRows.map((row) => liveRowToActiveBus(row, tickNow)),
+    [liveRows, tickNow]
+  );
+
+  const activeBuses: ActiveBus[] = useMemo(() => {
+    if (busDisplayMode === "real_only") {
+      return liveBuses;
+    }
+    return [...liveBuses, ...simulatedBuses];
+  }, [busDisplayMode, liveBuses, simulatedBuses]);
+
+  // Combine official stops with Supabase (OSM + IDR 2026 + GTFS) & local citizen-mapped stops (deduped < 35m)
   const allStops: TransitStop[] = useMemo(() => {
     const mappedCitizen: TransitStop[] = citizenReports.map((r) => ({
       id: r.id,
@@ -113,10 +285,12 @@ export default function RiveraBusPage() {
       categories: [r.category],
       hasShelter: r.hasShelter,
       landmarks: r.notes || "Parada relevada por la comunidad",
-      isCitizenReported: true,
+      isCitizenReported: !(r.notes?.startsWith("Fuente: IDR 2026") ?? false),
     }));
-    return [...mappedCitizen, ...RIVERA_STOPS];
-  }, [citizenReports]);
+
+    const withSupabase = mergeUniqueStops(RIVERA_STOPS, supabaseStops, 35);
+    return mergeUniqueStops(withSupabase, mappedCitizen, 35);
+  }, [citizenReports, supabaseStops]);
 
   // Filter helper
   const matchesFilter = (cat: TransitCategory) => {
@@ -157,8 +331,22 @@ export default function RiveraBusPage() {
 
   const filteredBuses = useMemo(() => {
     const routeIds = new Set(filteredRoutes.map((r) => r.id));
-    return activeBuses.filter((b) => routeIds.has(b.routeId));
-  }, [activeBuses, filteredRoutes]);
+    const q = searchQuery.trim().toLowerCase();
+    return activeBuses.filter((b) => {
+      if (routeIds.has(b.routeId)) return true;
+      // Keep live real buses even if their line_id is custom, as long as filter/search matches
+      if (b.id.startsWith("live-") && matchesFilter(b.category)) {
+        if (!q) return true;
+        return (
+          b.routeCode.toLowerCase().includes(q) ||
+          b.routeName.toLowerCase().includes(q) ||
+          b.operator.toLowerCase().includes(q) ||
+          b.destination.toLowerCase().includes(q)
+        );
+      }
+      return false;
+    });
+  }, [activeBuses, filteredRoutes, categoryFilter, searchQuery]);
 
   const selectedStop = useMemo(
     () => allStops.find((s) => s.id === selectedStopId) ?? null,
@@ -279,10 +467,56 @@ export default function RiveraBusPage() {
           </div>
         </div>
 
-        {/* Right: Quick Map View Toggle + Language + Citizen Map CTA */}
-        <div className="pointer-events-auto flex items-center gap-2">
+        {/* Right: Real vs Demo Toggle + Quick Links + Map View + Language + Citizen Map CTA */}
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2">
+          {/* Real + Demo vs Solo GPS Real Toggle */}
+          <div className="flex items-center bg-white/92 backdrop-blur-md p-1 rounded-2xl shadow-md border border-slate-200">
+            <button
+              type="button"
+              onClick={() => setBusDisplayMode("hybrid")}
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-colors ${
+                busDisplayMode === "hybrid"
+                  ? "bg-slate-900 text-white shadow-sm"
+                  : "text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              {lang === "es" ? "Real + Demo" : "Real + Demo"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setBusDisplayMode("real_only")}
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-colors flex items-center gap-1.5 ${
+                busDisplayMode === "real_only"
+                  ? "bg-emerald-600 text-white shadow-sm"
+                  : "text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  liveBuses.length > 0
+                    ? busDisplayMode === "real_only"
+                      ? "bg-white animate-pulse"
+                      : "bg-emerald-500 animate-pulse"
+                    : "bg-slate-400"
+                }`}
+              />
+              <span>
+                {lang === "es" ? "Solo GPS Real" : "Só GPS Real"}
+              </span>
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                  busDisplayMode === "real_only"
+                    ? "bg-emerald-700 text-white"
+                    : "bg-emerald-100 text-emerald-800"
+                }`}
+              >
+                {liveBuses.length}
+              </span>
+            </button>
+          </div>
+
           {/* Quick View Presets (desktop) */}
-          <div className="hidden lg:flex items-center bg-white/92 backdrop-blur-md p-1 rounded-2xl shadow-md border border-slate-200">
+          <div className="hidden xl:flex items-center bg-white/92 backdrop-blur-md p-1 rounded-2xl shadow-md border border-slate-200">
             <button
               type="button"
               onClick={() => handleCameraPreset("ciudad")}
@@ -313,6 +547,25 @@ export default function RiveraBusPage() {
             </button>
           </div>
 
+          {/* Direct Links to /chofer and /admin/paradas */}
+          <Link
+            href="/chofer"
+            title="Abrir Modo Chofer / Guarda (GPS en vivo)"
+            className="flex items-center gap-1.5 px-2.5 py-2 rounded-2xl bg-white/92 backdrop-blur-md text-slate-800 hover:text-teal-700 hover:border-teal-300 border border-slate-200 shadow-md text-xs font-bold transition-colors"
+          >
+            <Smartphone className="w-3.5 h-3.5 text-teal-600" />
+            <span className="hidden sm:inline">Modo Chofer</span>
+          </Link>
+
+          <Link
+            href="/admin/paradas"
+            title="Panel de administración de paradas"
+            className="flex items-center gap-1 px-2.5 py-2 rounded-2xl bg-white/92 backdrop-blur-md text-slate-700 hover:text-slate-950 hover:border-slate-300 border border-slate-200 shadow-md text-xs font-bold transition-colors"
+          >
+            <Settings className="w-3.5 h-3.5 text-slate-500" />
+            <span className="hidden md:inline">Admin</span>
+          </Link>
+
           {/* Bilingual ES/PT Toggle (Rivera-Livramento border reality) */}
           <button
             type="button"
@@ -328,7 +581,7 @@ export default function RiveraBusPage() {
           <button
             type="button"
             onClick={() => setIsReportModalOpen(true)}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-lg transition-colors"
+            className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-lg transition-colors"
           >
             <MapPinPlus className="w-4 h-4" />
             <span className="hidden sm:inline">
@@ -535,7 +788,11 @@ export default function RiveraBusPage() {
                   <div className="flex items-center justify-between mb-2">
                     <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
                       <Radio className="w-3.5 h-3.5 text-emerald-600" />
-                      {lang === "es"
+                      {busDisplayMode === "real_only"
+                        ? lang === "es"
+                          ? `En vivo real: ${liveBuses.length}`
+                          : `Ao vivo real: ${liveBuses.length}`
+                        : lang === "es"
                         ? "Ómnibus en circulación"
                         : "Ônibus em circulação"}
                     </h2>
@@ -544,41 +801,72 @@ export default function RiveraBusPage() {
                     </span>
                   </div>
 
-                  <div className="flex gap-2 overflow-x-auto pb-1">
-                    {filteredBuses.map((bus) => {
-                      const src = TRACKING_SOURCE_META[bus.trackingSource];
-                      return (
-                        <button
-                          key={bus.id}
-                          type="button"
-                          onClick={() => handleSelectBus(bus.id)}
-                          className="shrink-0 w-44 text-left p-2.5 rounded-2xl border border-slate-200 bg-white hover:border-blue-400 transition-all shadow-sm"
-                        >
-                          <div className="flex items-center justify-between gap-1">
-                            <span
-                              className="px-2 py-0.5 rounded-md text-[11px] font-extrabold text-white"
-                              style={{ backgroundColor: bus.color }}
-                            >
-                              {bus.routeCode}
-                            </span>
-                            <span
-                              className={`w-2.5 h-2.5 rounded-full ${src.dotColor} ${
-                                src.isLive ? "animate-pulse" : ""
-                              }`}
-                              title={src.labelEs}
-                            />
-                          </div>
-                          <p className="text-xs font-bold text-slate-900 truncate mt-1.5">
-                            {bus.destination}
-                          </p>
-                          <p className="text-[11px] text-slate-500 truncate">
-                            {lang === "es" ? "Próx:" : "Próx:"}{" "}
-                            {bus.nextStopName}
-                          </p>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  {filteredBuses.length === 0 ? (
+                    <div className="p-3 rounded-2xl border border-dashed border-slate-300 bg-slate-50 text-xs text-slate-600 space-y-1.5">
+                      <p className="font-semibold text-slate-700">
+                        {lang === "es"
+                          ? "No hay ómnibus con GPS real transmitiendo en este momento."
+                          : "Nenhum ônibus com GPS real transmitindo neste momento."}
+                      </p>
+                      <Link
+                        href="/chofer"
+                        className="inline-flex items-center gap-1 text-teal-700 font-bold hover:underline"
+                      >
+                        <Smartphone className="w-3.5 h-3.5" />
+                        {lang === "es"
+                          ? "Abrir Modo Chofer para transmitir →"
+                          : "Abrir Modo Motorista para transmitir →"}
+                      </Link>
+                    </div>
+                  ) : (
+                    <div className="flex gap-2 overflow-x-auto pb-1">
+                      {filteredBuses.map((bus) => {
+                        const src = TRACKING_SOURCE_META[bus.trackingSource];
+                        const isLiveReal = bus.id.startsWith("live-");
+                        return (
+                          <button
+                            key={bus.id}
+                            type="button"
+                            onClick={() => handleSelectBus(bus.id)}
+                            className={`shrink-0 w-44 text-left p-2.5 rounded-2xl border transition-all shadow-sm ${
+                              isLiveReal
+                                ? "border-emerald-300 bg-emerald-50/50 hover:border-emerald-500"
+                                : "border-slate-200 bg-white hover:border-blue-400"
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <div className="flex items-center gap-1">
+                                <span
+                                  className="px-2 py-0.5 rounded-md text-[11px] font-extrabold text-white"
+                                  style={{ backgroundColor: bus.color }}
+                                >
+                                  {bus.routeCode}
+                                </span>
+                                {isLiveReal && (
+                                  <span className="px-1.5 py-0.5 rounded-md text-[9px] font-extrabold uppercase bg-emerald-600 text-white">
+                                    REAL
+                                  </span>
+                                )}
+                              </div>
+                              <span
+                                className={`w-2.5 h-2.5 rounded-full ${src.dotColor} ${
+                                  src.isLive ? "animate-pulse" : ""
+                                }`}
+                                title={src.labelEs}
+                              />
+                            </div>
+                            <p className="text-xs font-bold text-slate-900 truncate mt-1.5">
+                              {bus.destination}
+                            </p>
+                            <p className="text-[11px] text-slate-500 truncate">
+                              {lang === "es" ? "Próx:" : "Próx:"}{" "}
+                              {bus.nextStopName}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </section>
 
                 {/* Stops Directory */}

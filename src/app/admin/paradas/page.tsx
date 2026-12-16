@@ -5,10 +5,14 @@ import Link from "next/link";
 import {
   CATEGORY_META,
   CitizenStopReport,
+  RIVERA_STOPS,
   TransitCategory,
 } from "@/data/riveraTransitData";
 import {
+  BulkImportStopInput,
+  bulkImportStopsToSupabase,
   getSupabaseClient,
+  haversineMeters,
   isSupabaseConfigured,
   loadLocalStopReports,
   syncPendingStopReports,
@@ -17,13 +21,17 @@ import {
   AlertTriangle,
   ArrowLeft,
   Bus,
+  CheckCheck,
   CheckCircle2,
   Clock,
   Cloud,
   CloudOff,
+  Database,
   Download,
   ExternalLink,
   Filter,
+  Globe,
+  Loader2,
   MapPin,
   RefreshCw,
   RotateCcw,
@@ -54,6 +62,150 @@ interface ModeratedStopReport {
 }
 
 const MODERATION_STORAGE_KEY = "riverabus_stop_moderation_v1";
+
+const OVERPASS_ENDPOINTS = [
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
+];
+
+const OVERPASS_RIVERA_QUERY = `[out:json][timeout:30];
+(
+  node["highway"="bus_stop"](-32.15,-56.20,-30.80,-54.45);
+  node["public_transport"="platform"](-32.15,-56.20,-30.80,-54.45);
+  node["amenity"="bus_station"](-32.15,-56.20,-30.80,-54.45);
+);
+out body;`;
+
+/**
+ * 13 additional official IDR 2026 stops (Plan 110 paradas accesibles + Interior Profundo)
+ */
+const OFFICIAL_IDR_2026_STOPS: BulkImportStopInput[] = [
+  {
+    name: "Parada IDR Calle Agraciada",
+    locality: "Rivera",
+    category: "urbano",
+    lat: -30.9036,
+    lng: -55.5488,
+    hasShelter: true,
+    notes: "Fuente: IDR 2026 — Plan 110 paradas accesibles IDR • Zona Intendencia / Centro",
+  },
+  {
+    name: "Parada IDR Calle Ceballos",
+    locality: "Rivera",
+    category: "urbano",
+    lat: -30.9065,
+    lng: -55.5522,
+    hasShelter: true,
+    notes: "Fuente: IDR 2026 — Plan 110 paradas accesibles IDR • Eje Ceballos",
+  },
+  {
+    name: "Parada IDR Detrás del Cementerio",
+    locality: "Rivera",
+    category: "urbano",
+    lat: -30.9102,
+    lng: -55.5378,
+    hasShelter: true,
+    notes: "Fuente: IDR 2026 — Plan 110 paradas accesibles IDR • Zona Cementerio Central",
+  },
+  {
+    name: "Parada IDR Serralta",
+    locality: "Rivera",
+    category: "urbano",
+    lat: -30.9138,
+    lng: -55.5472,
+    hasShelter: true,
+    notes: "Fuente: IDR 2026 — Plan 110 paradas accesibles IDR • Zona Serralta / Pres. Viera",
+  },
+  {
+    name: "Parada IDR Calle Ituzaingó",
+    locality: "Rivera",
+    category: "urbano",
+    lat: -30.9062,
+    lng: -55.5448,
+    hasShelter: true,
+    notes: "Fuente: IDR 2026 — Circuito Hospital – Ituzaingó – Centro",
+  },
+  {
+    name: "Parada Barrio Bisio",
+    locality: "Barrio Bisio, Rivera",
+    category: "urbano",
+    lat: -30.9292,
+    lng: -55.5645,
+    hasShelter: false,
+    notes: "Fuente: IDR 2026 — Acceso Barrio Bisio • Zona Suroeste de Rivera",
+  },
+  {
+    name: "Parada Pueblo Nuevo",
+    locality: "Pueblo Nuevo, Rivera",
+    category: "urbano",
+    lat: -30.8978,
+    lng: -55.5575,
+    hasShelter: false,
+    notes: "Fuente: IDR 2026 — Barrio Pueblo Nuevo • Zona Norte/Oeste",
+  },
+  {
+    name: "Parada Cerrillada",
+    locality: "Cerrillada",
+    category: "rural_interior",
+    lat: -31.085,
+    lng: -55.075,
+    hasShelter: false,
+    notes: "Fuente: IDR 2026 — Localidad Cerrillada • Línea rural Jota Turismo (06:00 / 16:00)",
+  },
+  {
+    name: "Parada Curticeiras (Ruta 5)",
+    locality: "Curticeiras",
+    category: "rural_interior",
+    lat: -31.045,
+    lng: -55.573,
+    hasShelter: true,
+    notes: "Fuente: IDR 2026 — Localidad Curticeiras • Ruta 5 km 484",
+  },
+  {
+    name: "Empalme Amarillo (Ruta 27)",
+    locality: "Amarillo",
+    category: "rural_interior",
+    lat: -31.285,
+    lng: -55.268,
+    hasShelter: false,
+    notes: "Fuente: IDR 2026 — Paraje Amarillo • Ruta 27 y acceso a La Caillava / Las Flores",
+  },
+  {
+    name: "Parada Moirones",
+    locality: "Moirones",
+    category: "rural_interior",
+    lat: -31.395,
+    lng: -54.925,
+    hasShelter: false,
+    notes: "Fuente: IDR 2026 — Localidad Moirones • Interior Profundo (Zona Ruta 27/44)",
+  },
+  {
+    name: "Parada Cerros de la Calera",
+    locality: "Cerros de la Calera",
+    category: "rural_interior",
+    lat: -31.595,
+    lng: -55.345,
+    hasShelter: false,
+    notes: "Fuente: IDR 2026 — Localidad Cerros de la Calera • Zona Minas de Corrales",
+  },
+  {
+    name: "Parada Paso Hospital",
+    locality: "Paso Hospital",
+    category: "rural_interior",
+    lat: -31.695,
+    lng: -54.565,
+    hasShelter: false,
+    notes: "Fuente: IDR 2026 — Localidad Paso Hospital • Límite departamental / Ruta 6",
+  },
+];
+
+interface OverpassNodeElement {
+  type?: string;
+  id: number;
+  lat?: number;
+  lon?: number;
+  tags?: Record<string, string>;
+}
 
 /**
  * 3 realistic sample citizen reports from Rivera's interior profundo & urban periphery
@@ -248,6 +400,12 @@ export default function AdminParadasPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  const [importingOsm, setImportingOsm] = useState(false);
+  const [importingIdr, setImportingIdr] = useState(false);
+  const [importFeedback, setImportFeedback] = useState<{
+    type: "success" | "info" | "error";
+    message: string;
+  } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [supabaseConnected, setSupabaseConnected] = useState(false);
 
@@ -276,7 +434,7 @@ export default function AdminParadasPage() {
           .from("citizen_stop_reports")
           .select("*")
           .order("created_at", { ascending: false })
-          .limit(100);
+          .limit(500);
 
         if (!error && Array.isArray(data)) {
           setSupabaseConnected(true);
@@ -408,6 +566,221 @@ export default function AdminParadasPage() {
     } else {
       showToast("No había reportes pendientes de sincronización.");
     }
+  };
+
+  const handleImportOpenStreetMap = async () => {
+    setImportingOsm(true);
+    setImportFeedback(null);
+
+    try {
+      let elements: OverpassNodeElement[] | null = null;
+      let lastError = "";
+
+      for (const endpoint of OVERPASS_ENDPOINTS) {
+        try {
+          const controller = new AbortController();
+          const timeoutId = window.setTimeout(() => controller.abort(), 32000);
+          const response = await fetch(endpoint, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+            },
+            body: `data=${encodeURIComponent(OVERPASS_RIVERA_QUERY)}`,
+            signal: controller.signal,
+          });
+          window.clearTimeout(timeoutId);
+
+          if (!response.ok) {
+            lastError = `HTTP ${response.status} en ${endpoint}`;
+            continue;
+          }
+
+          const json = (await response.json()) as {
+            elements?: OverpassNodeElement[];
+          };
+          if (Array.isArray(json.elements)) {
+            elements = json.elements;
+            break;
+          }
+        } catch (err) {
+          lastError =
+            err instanceof Error ? err.message : "Error de conexión con Overpass";
+        }
+      }
+
+      if (!elements) {
+        const msg = `No se pudo consultar OpenStreetMap Overpass (${lastError || "sin respuesta"}). Probá nuevamente en unos segundos.`;
+        setImportFeedback({ type: "error", message: msg });
+        showToast(msg);
+        return;
+      }
+
+      // Build reference list of existing coordinates (official + already loaded reports)
+      const existingCoords: { lat: number; lng: number }[] = [
+        ...RIVERA_STOPS.map((s) => ({ lat: s.lat, lng: s.lng })),
+        ...reports.map((r) => ({ lat: r.lat, lng: r.lng })),
+      ];
+
+      const newStops: BulkImportStopInput[] = [];
+      let urbanCount = 0;
+      let interiorCount = 0;
+
+      for (const el of elements) {
+        if (typeof el.lat !== "number" || typeof el.lon !== "number") continue;
+        const lat = el.lat;
+        const lng = el.lon;
+
+        const isDuplicate = existingCoords.some(
+          (ex) => haversineMeters(ex.lat, ex.lng, lat, lng) < 35
+        );
+        if (isDuplicate) continue;
+
+        existingCoords.push({ lat, lng });
+
+        const isUrban =
+          lat >= -30.96 && lat <= -30.87 && lng >= -55.6 && lng <= -55.5;
+        const category: TransitCategory = isUrban ? "urbano" : "rural_interior";
+        if (isUrban) {
+          urbanCount += 1;
+        } else {
+          interiorCount += 1;
+        }
+
+        const tags = el.tags ?? {};
+        const name =
+          tags.name?.trim() ||
+          tags["addr:street"]?.trim() ||
+          `Parada OSM #${el.id}`;
+        const locality =
+          tags["addr:city"]?.trim() ||
+          tags["is_in"]?.trim() ||
+          (isUrban ? "Ciudad de Rivera" : "Interior de Rivera");
+        const hasShelter = tags.shelter === "yes";
+
+        const extraDetails = [
+          tags.operator ? `Operador: ${tags.operator}` : null,
+          tags.network ? `Red: ${tags.network}` : null,
+          tags.ref ? `Ref: ${tags.ref}` : null,
+          `OSM #${el.id}`,
+        ]
+          .filter(Boolean)
+          .join(" • ");
+
+        newStops.push({
+          name,
+          locality,
+          category,
+          lat,
+          lng,
+          hasShelter,
+          notes: `Fuente: OpenStreetMap (Overpass)${extraDetails ? ` • ${extraDetails}` : ""}`,
+        });
+      }
+
+      if (newStops.length === 0) {
+        const msg = `✓ Se consultó OpenStreetMap (${elements.length} nodos encontrados): todas las paradas ya estaban cargadas en RiveraBus.`;
+        setImportFeedback({ type: "info", message: msg });
+        showToast(msg);
+        return;
+      }
+
+      const result = await bulkImportStopsToSupabase(newStops);
+      await loadReports();
+
+      const modeSuffix =
+        result.mode === "supabase"
+          ? ""
+          : " [guardadas en cola local offline]";
+      const summary = `✓ Se importaron ${result.inserted} paradas reales de OpenStreetMap (${urbanCount} urbanas, ${interiorCount} del interior)${modeSuffix}`;
+      setImportFeedback({ type: "success", message: summary });
+      showToast(summary);
+    } finally {
+      setImportingOsm(false);
+    }
+  };
+
+  const handleImportIdrPack = async () => {
+    setImportingIdr(true);
+    setImportFeedback(null);
+
+    try {
+      const existingCoords: { lat: number; lng: number }[] = [
+        ...RIVERA_STOPS.map((s) => ({ lat: s.lat, lng: s.lng })),
+        ...reports.map((r) => ({ lat: r.lat, lng: r.lng })),
+      ];
+
+      const stopsToImport = OFFICIAL_IDR_2026_STOPS.filter(
+        (stop) =>
+          !existingCoords.some(
+            (ex) => haversineMeters(ex.lat, ex.lng, stop.lat, stop.lng) < 35
+          )
+      );
+
+      if (stopsToImport.length === 0) {
+        const msg =
+          "✓ Las 13 paradas oficiales del Pack IDR 2026 ya están cargadas en RiveraBus.";
+        setImportFeedback({ type: "info", message: msg });
+        showToast(msg);
+        return;
+      }
+
+      const urbanCount = stopsToImport.filter(
+        (s) => s.category === "urbano"
+      ).length;
+      const interiorCount = stopsToImport.length - urbanCount;
+
+      const result = await bulkImportStopsToSupabase(stopsToImport);
+      await loadReports();
+
+      const modeSuffix =
+        result.mode === "supabase"
+          ? " en Supabase"
+          : " en cola local offline";
+      const summary = `✓ Pack Oficial IDR 2026 cargado: ${result.inserted} paradas nuevas (${urbanCount} urbanas, ${interiorCount} del interior)${modeSuffix}.`;
+      setImportFeedback({ type: "success", message: summary });
+      showToast(summary);
+    } finally {
+      setImportingIdr(false);
+    }
+  };
+
+  const handleApproveAllPending = async () => {
+    const pending = reports.filter((r) => r.status === "pendiente");
+    if (pending.length === 0) {
+      showToast("No hay paradas pendientes para aprobar.");
+      return;
+    }
+
+    const savedStatuses = loadSavedStatuses();
+    pending.forEach((r) => {
+      savedStatuses[r.id] = "aprobada";
+    });
+    persistSavedStatuses(savedStatuses);
+
+    setReports((prev) =>
+      prev.map((item) =>
+        item.status === "pendiente" ? { ...item, status: "aprobada" } : item
+      )
+    );
+
+    const client = getSupabaseClient();
+    const remoteIds = pending
+      .filter((r) => r.origin === "supabase")
+      .map((r) => r.id);
+    if (client && remoteIds.length > 0) {
+      try {
+        await client
+          .from("citizen_stop_reports")
+          .update({ status: "aprobada" })
+          .in("id", remoteIds);
+      } catch {
+        // Local approval remains active even if anon RLS prevents remote UPDATE
+      }
+    }
+
+    showToast(
+      `✓ Se aprobaron ${pending.length} parada(s) pendiente(s) en lote.`
+    );
   };
 
   const approvedReports = useMemo(
@@ -589,6 +962,95 @@ export default function AdminParadasPage() {
             </button>
           </div>
         )}
+
+        {/* Featured Card: Importar Paradas Reales: OpenStreetMap + IDR */}
+        <section className="bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950 text-white rounded-2xl border border-slate-800 p-5 sm:p-6 shadow-lg space-y-4">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-[11px] font-bold uppercase tracking-wide">
+                <Globe className="w-3.5 h-3.5" />
+                Datos Geográficos Reales • Todo el Departamento
+              </div>
+              <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
+                Importar Paradas Reales: OpenStreetMap + IDR
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-300 max-w-2xl">
+                Importá en 1 clic todas las paradas mapeadas en OpenStreetMap
+                (Overpass API) del Departamento de Rivera y el Pack Oficial IDR
+                2026. Las paradas importadas aparecen automáticamente en el mapa
+                principal de RiveraBus sin duplicar por proximidad.
+              </p>
+            </div>
+
+            {counts.pendiente > 0 && (
+              <button
+                type="button"
+                onClick={handleApproveAllPending}
+                className="self-start md:self-center inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold text-white transition-colors shrink-0"
+              >
+                <CheckCheck className="w-4 h-4 text-emerald-300" />
+                Aprobar pendientes ({counts.pendiente})
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={handleImportOpenStreetMap}
+              disabled={importingOsm || importingIdr}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-emerald-800 disabled:text-emerald-200 text-slate-950 text-xs sm:text-sm font-extrabold shadow-md transition-colors"
+            >
+              {importingOsm ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Globe className="w-4 h-4" />
+              )}
+              {importingOsm
+                ? "Consultando OpenStreetMap Overpass..."
+                : "Importar de OpenStreetMap (Todo Rivera)"}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleImportIdrPack}
+              disabled={importingIdr || importingOsm}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:bg-blue-900 disabled:text-blue-200 text-white text-xs sm:text-sm font-extrabold shadow-md transition-colors"
+            >
+              {importingIdr ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Database className="w-4 h-4" />
+              )}
+              {importingIdr
+                ? "Cargando Pack IDR 2026..."
+                : "Cargar Pack Oficial IDR 2026"}
+            </button>
+
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs sm:text-sm font-semibold transition-colors"
+            >
+              <MapPin className="w-4 h-4 text-emerald-400" />
+              Ver en el mapa vivo
+            </Link>
+          </div>
+
+          {importFeedback && (
+            <div
+              role="status"
+              className={`px-4 py-3 rounded-xl text-xs sm:text-sm font-semibold border ${
+                importFeedback.type === "success"
+                  ? "bg-emerald-500/15 border-emerald-400/40 text-emerald-200"
+                  : importFeedback.type === "error"
+                  ? "bg-rose-500/15 border-rose-400/40 text-rose-200"
+                  : "bg-sky-500/15 border-sky-400/40 text-sky-200"
+              }`}
+            >
+              {importFeedback.message}
+            </div>
+          )}
+        </section>
 
         {/* KPI Summary Strip */}
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">

@@ -8,6 +8,7 @@ import {
   TransitCategory,
 } from "@/data/riveraTransitData";
 import { interpolatePolyline } from "@/lib/hybridTracker";
+import { isSupabaseConfigured, publishLiveBusPing } from "@/lib/supabase";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -120,6 +121,15 @@ export default function ChoferPage() {
   const [totalSyncedCount, setTotalSyncedCount] = useState<number>(0);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [syncBanner, setSyncBanner] = useState<string | null>(null);
+  const [supabaseStatus, setSupabaseStatus] = useState<{
+    state: "idle" | "ok" | "error" | "not_configured";
+    message: string;
+  }>(() => ({
+    state: isSupabaseConfigured ? "idle" : "not_configured",
+    message: isSupabaseConfigured
+      ? "Supabase listo • Esperando transmisión"
+      : "Modo local (Supabase no configurado)",
+  }));
 
   // Refs for intervals, watchPosition & fresh state inside callbacks
   const watchIdRef = useRef<number | null>(null);
@@ -172,6 +182,62 @@ export default function ChoferPage() {
     };
   }, []);
 
+  const sendPingToSupabase = useCallback(
+    async (ping: TelemetryPing, isOfflineSync: boolean) => {
+      if (!isSupabaseConfigured) {
+        setSupabaseStatus({
+          state: "not_configured",
+          message: "Modo local (Supabase no configurado)",
+        });
+        return { ok: false, error: "Supabase no configurado" };
+      }
+
+      const routeMeta =
+        RIVERA_ROUTES.find((r) => r.id === ping.routeId) ?? selectedRoute;
+      const cleanBusNum = ping.busNumber.replace(/[^a-zA-Z0-9_-]/g, "") || "SN";
+      const vehicleId = `chofer-${routeMeta.id}-${cleanBusNum}`;
+
+      const result = await publishLiveBusPing({
+        vehicle_id: vehicleId,
+        line_id: routeMeta.id,
+        line_code: routeMeta.code,
+        line_name: routeMeta.name,
+        company: routeMeta.operator,
+        category: routeMeta.category,
+        direction: ping.direction === "ida" ? "Ida" : "Vuelta",
+        source: "app_chofer",
+        lat: ping.lat,
+        lng: ping.lng,
+        speed_kmh: ping.speedKmh,
+        heading: ping.heading,
+        is_offline_sync: isOfflineSync,
+        recorded_at: ping.timestamp,
+      });
+
+      if (result.ok) {
+        setSupabaseStatus({
+          state: "ok",
+          message: "En vivo • Enviando a Supabase",
+        });
+      } else {
+        const rawErr = result.error || "Error al enviar a Supabase";
+        const needsMigration =
+          rawErr.toLowerCase().includes("live_bus_pings") ||
+          rawErr.toLowerCase().includes("does not exist") ||
+          rawErr.toLowerCase().includes("schema cache");
+        setSupabaseStatus({
+          state: "error",
+          message: needsMigration
+            ? `Falta ejecutar la migración 002_live_gps_realtime.sql en Supabase (${rawErr})`
+            : rawErr,
+        });
+      }
+
+      return result;
+    },
+    [selectedRoute]
+  );
+
   // Sync offline buffer automatically whenever signal returns
   const flushOfflineBuffer = useCallback(async () => {
     const queued = loadOfflineBuffer();
@@ -180,11 +246,14 @@ export default function ChoferPage() {
     setIsSyncing(true);
     setSyncBanner(null);
 
-    // Small realistic network flush delay so driver sees upload feedback
-    await new Promise((resolve) => window.setTimeout(resolve, 550));
-
     const nowIso = new Date().toISOString();
     const syncedItems = queued.map((p) => ({ ...p, synced: true }));
+    const latest = syncedItems[syncedItems.length - 1];
+
+    let supaResult: { ok: boolean; error?: string } = { ok: false };
+    if (latest) {
+      supaResult = await sendPingToSupabase(latest, true);
+    }
 
     saveOfflineBuffer([]);
     setOfflineBuffer([]);
@@ -194,7 +263,6 @@ export default function ChoferPage() {
 
     try {
       window.localStorage.setItem(LAST_SYNC_KEY, nowIso);
-      const latest = syncedItems[syncedItems.length - 1];
       if (latest) {
         window.localStorage.setItem(LIVE_STATE_KEY, JSON.stringify(latest));
       }
@@ -208,9 +276,11 @@ export default function ChoferPage() {
         syncedItems.length === 1
           ? "punto GPS sincronizado"
           : "puntos GPS sincronizados"
-      } automáticamente al recuperar señal.`
+      } automáticamente al recuperar señal${
+        supaResult.ok ? " y enviado a Supabase." : "."
+      }`
     );
-  }, []);
+  }, [sendPingToSupabase]);
 
   useEffect(() => {
     if (!isOffline && offlineBuffer.length > 0 && !isSyncing) {
@@ -266,9 +336,10 @@ export default function ChoferPage() {
         } catch {
           // Ignore
         }
+        void sendPingToSupabase(ping, false);
       }
     },
-    [selectedRoute.id, selectedRoute.code, busNumber, direction]
+    [selectedRoute.id, selectedRoute.code, busNumber, direction, sendPingToSupabase]
   );
 
   // Stop all GPS watchers / simulators
@@ -652,6 +723,42 @@ export default function ChoferPage() {
               <span>{gpsNotice}</span>
             </div>
           )}
+
+          {/* Supabase Realtime connection status */}
+          <div
+            role="status"
+            className={`px-3.5 py-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-2 ${
+              isOffline
+                ? "bg-amber-500/10 border-amber-500/35 text-amber-200"
+                : supabaseStatus.state === "ok"
+                ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-200"
+                : supabaseStatus.state === "error"
+                ? "bg-rose-500/15 border-rose-500/40 text-rose-200"
+                : "bg-slate-900 border-slate-800 text-slate-300"
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                  isOffline
+                    ? "bg-amber-400"
+                    : supabaseStatus.state === "ok"
+                    ? "bg-emerald-400 animate-pulse"
+                    : supabaseStatus.state === "error"
+                    ? "bg-rose-400"
+                    : "bg-slate-500"
+                }`}
+              />
+              <span className="truncate">
+                {isOffline
+                  ? "Sin señal • Reteniendo puntos en buffer local"
+                  : supabaseStatus.message}
+              </span>
+            </div>
+            <span className="text-[10px] uppercase tracking-wider opacity-75 shrink-0">
+              {isSupabaseConfigured ? "Supabase RT" : "Local"}
+            </span>
+          </div>
         </section>
 
         {/* Section 3: Rural No-Signal Simulator & Offline Buffer */}

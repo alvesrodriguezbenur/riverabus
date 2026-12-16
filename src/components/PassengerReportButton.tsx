@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { RIVERA_ROUTES, TransitCategory } from "@/data/riveraTransitData";
+import { publishLiveBusPing } from "@/lib/supabase";
 import {
   Bus,
   CheckCircle2,
@@ -25,6 +27,7 @@ export interface PassengerReport {
   accuracyMeters: number | null;
   locationSource: "gps" | "approximate";
   createdAt: string;
+  syncedToLive?: boolean;
 }
 
 export interface PassengerReportButtonProps {
@@ -32,6 +35,11 @@ export interface PassengerReportButtonProps {
   routeId?: string;
   routeCode?: string;
   routeName?: string;
+  company?: string;
+  category?: TransitCategory;
+  direction?: string;
+  fallbackLat?: number;
+  fallbackLng?: number;
   lang?: "es" | "pt";
   compact?: boolean;
   onReportSubmitted?: (report: PassengerReport) => void;
@@ -119,6 +127,11 @@ export function PassengerReportButton({
   routeId,
   routeCode,
   routeName,
+  company,
+  category,
+  direction,
+  fallbackLat,
+  fallbackLng,
   lang = "es",
   compact = false,
   onReportSubmitted,
@@ -154,6 +167,67 @@ export function PassengerReportButton({
     const coords = await tryGetCurrentCoords();
     const nowIso = new Date().toISOString();
 
+    const matchedRoute = routeId
+      ? RIVERA_ROUTES.find((r) => r.id === routeId)
+      : undefined;
+
+    const isInUruguayBounds = (lat: number, lng: number) =>
+      lat >= -36 && lat <= -29 && lng >= -59 && lng <= -52;
+
+    let pingLat: number | null = null;
+    let pingLng: number | null = null;
+
+    if (
+      coords.lat !== null &&
+      coords.lng !== null &&
+      isInUruguayBounds(coords.lat, coords.lng)
+    ) {
+      pingLat = coords.lat;
+      pingLng = coords.lng;
+    } else if (
+      typeof fallbackLat === "number" &&
+      typeof fallbackLng === "number" &&
+      isInUruguayBounds(fallbackLat, fallbackLng)
+    ) {
+      pingLat = fallbackLat;
+      pingLng = fallbackLng;
+    } else if (matchedRoute && matchedRoute.coordinates.length > 0) {
+      const mid =
+        matchedRoute.coordinates[Math.floor(matchedRoute.coordinates.length / 2)];
+      if (isInUruguayBounds(mid[1], mid[0])) {
+        pingLat = mid[1];
+        pingLng = mid[0];
+      }
+    }
+
+    let syncedToLive = false;
+    if (pingLat !== null && pingLng !== null) {
+      const resolvedLineId = routeId || matchedRoute?.id || busId || "rivera-crowd";
+      const resolvedLineCode = routeCode || matchedRoute?.code || "BUS";
+      const resolvedLineName = routeName || matchedRoute?.name || "Reporte comunitario";
+      const resolvedCompany = company || matchedRoute?.operator || "Comunidad RiveraBus";
+      const resolvedCategory: TransitCategory =
+        category || matchedRoute?.category || "urbano";
+
+      const pubRes = await publishLiveBusPing({
+        vehicle_id: `crowd-${resolvedLineId}`,
+        line_id: resolvedLineId,
+        line_code: resolvedLineCode,
+        line_name: resolvedLineName,
+        company: resolvedCompany,
+        category: resolvedCategory,
+        direction: direction || "Ida",
+        source: "crowdsourcing",
+        lat: pingLat,
+        lng: pingLng,
+        speed_kmh: type === "on_board" ? 26 : 18,
+        heading: 0,
+        is_offline_sync: false,
+        recorded_at: nowIso,
+      });
+      syncedToLive = pubRes.ok;
+    }
+
     const report: PassengerReport = {
       id: `crowd-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       type,
@@ -161,11 +235,15 @@ export function PassengerReportButton({
       routeId,
       routeCode,
       routeName,
-      lat: coords.lat,
-      lng: coords.lng,
+      lat: pingLat ?? coords.lat,
+      lng: pingLng ?? coords.lng,
       accuracyMeters: coords.accuracyMeters,
-      locationSource: coords.locationSource,
+      locationSource:
+        coords.locationSource === "gps" && coords.lat !== null
+          ? "gps"
+          : "approximate",
       createdAt: nowIso,
+      syncedToLive,
     };
 
     saveReportToLocalStorage(report);
@@ -306,6 +384,14 @@ export function PassengerReportButton({
                     second: "2-digit",
                   })}
                 </span>
+                {lastReport.syncedToLive && (
+                  <>
+                    <span>•</span>
+                    <span className="font-bold text-emerald-700">
+                      {lang === "es" ? "En vivo en el mapa" : "Ao vivo no mapa"}
+                    </span>
+                  </>
+                )}
               </p>
             </div>
           </div>

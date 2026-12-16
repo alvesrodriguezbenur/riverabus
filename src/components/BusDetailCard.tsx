@@ -163,6 +163,11 @@ export function BusDetailCard({
           routeId={bus.routeId}
           routeCode={bus.routeCode}
           routeName={bus.routeName}
+          company={bus.operator}
+          category={bus.category}
+          direction={bus.direction === "ida" ? "Ida" : "Vuelta"}
+          fallbackLat={bus.lat}
+          fallbackLng={bus.lng}
           lang={lang}
           compact
         />
