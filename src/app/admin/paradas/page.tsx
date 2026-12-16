@@ -63,19 +63,6 @@ interface ModeratedStopReport {
 
 const MODERATION_STORAGE_KEY = "riverabus_stop_moderation_v1";
 
-const OVERPASS_ENDPOINTS = [
-  "https://overpass-api.de/api/interpreter",
-  "https://overpass.kumi.systems/api/interpreter",
-];
-
-const OVERPASS_RIVERA_QUERY = `[out:json][timeout:30];
-(
-  node["highway"="bus_stop"](-32.15,-56.20,-30.80,-54.45);
-  node["public_transport"="platform"](-32.15,-56.20,-30.80,-54.45);
-  node["amenity"="bus_station"](-32.15,-56.20,-30.80,-54.45);
-);
-out body;`;
-
 /**
  * 13 additional official IDR 2026 stops (Plan 110 paradas accesibles + Interior Profundo)
  */
@@ -573,47 +560,27 @@ export default function AdminParadasPage() {
     setImportFeedback(null);
 
     try {
-      let elements: OverpassNodeElement[] | null = null;
-      let lastError = "";
+      const response = await fetch("/api/osm-stops", {
+        method: "GET",
+        cache: "no-store",
+      });
 
-      for (const endpoint of OVERPASS_ENDPOINTS) {
-        try {
-          const controller = new AbortController();
-          const timeoutId = window.setTimeout(() => controller.abort(), 32000);
-          const response = await fetch(endpoint, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
-            },
-            body: `data=${encodeURIComponent(OVERPASS_RIVERA_QUERY)}`,
-            signal: controller.signal,
-          });
-          window.clearTimeout(timeoutId);
+      const payload = (await response.json()) as {
+        ok?: boolean;
+        elements?: OverpassNodeElement[];
+        error?: string;
+      };
 
-          if (!response.ok) {
-            lastError = `HTTP ${response.status} en ${endpoint}`;
-            continue;
-          }
-
-          const json = (await response.json()) as {
-            elements?: OverpassNodeElement[];
-          };
-          if (Array.isArray(json.elements)) {
-            elements = json.elements;
-            break;
-          }
-        } catch (err) {
-          lastError =
-            err instanceof Error ? err.message : "Error de conexión con Overpass";
-        }
-      }
-
-      if (!elements) {
-        const msg = `No se pudo consultar OpenStreetMap Overpass (${lastError || "sin respuesta"}). Probá nuevamente en unos segundos.`;
+      if (!response.ok || !payload.ok || !Array.isArray(payload.elements)) {
+        const msg =
+          payload.error ||
+          "No se pudo consultar OpenStreetMap Overpass. Probá nuevamente en unos segundos.";
         setImportFeedback({ type: "error", message: msg });
         showToast(msg);
         return;
       }
+
+      const elements = payload.elements;
 
       // Build reference list of existing coordinates (official + already loaded reports)
       const existingCoords: { lat: number; lng: number }[] = [
