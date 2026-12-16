@@ -10,12 +10,14 @@ const OVERPASS_ENDPOINTS = [
   "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
 ];
 
-// Bounding box del Departamento de Rivera, Uruguay (sur, oeste, norte, este)
-const OVERPASS_RIVERA_QUERY = `[out:json][timeout:25];
+// Polígono administrativo oficial del Departamento de Rivera, Uruguay (ISO 3166-2: UY-RV)
+// Excluye automáticamente paradas del lado brasileño (Santana do Livramento / Rio Grande do Sul)
+const OVERPASS_RIVERA_UY_QUERY = `[out:json][timeout:25];
+area["ISO3166-2"="UY-RV"]->.rivera;
 (
-  node["highway"="bus_stop"](-32.15,-56.20,-30.80,-54.45);
-  node["public_transport"="platform"](-32.15,-56.20,-30.80,-54.45);
-  node["amenity"="bus_station"](-32.15,-56.20,-30.80,-54.45);
+  node["highway"="bus_stop"](area.rivera);
+  node["public_transport"="platform"](area.rivera);
+  node["amenity"="bus_station"](area.rivera);
 );
 out body;`;
 
@@ -24,7 +26,7 @@ export async function GET() {
 
   for (const endpoint of OVERPASS_ENDPOINTS) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 22000);
+    const timeoutId = setTimeout(() => controller.abort(), 24000);
 
     try {
       const response = await fetch(endpoint, {
@@ -34,7 +36,7 @@ export async function GET() {
           Accept: "application/json",
           "User-Agent": "RiveraBus/1.0 (+https://riverabus.vercel.app)",
         },
-        body: `data=${encodeURIComponent(OVERPASS_RIVERA_QUERY)}`,
+        body: `data=${encodeURIComponent(OVERPASS_RIVERA_UY_QUERY)}`,
         signal: controller.signal,
         cache: "no-store",
       });
@@ -50,7 +52,6 @@ export async function GET() {
 
       const trimmed = text.trim();
       if (!trimmed.startsWith("{")) {
-        // Overpass sometimes returns XML/HTML on overload or rate limit
         errors.push(`${endpoint}: respuesta no JSON (XML/HTML)`);
         continue;
       }
@@ -60,6 +61,7 @@ export async function GET() {
         return NextResponse.json({
           ok: true,
           endpoint,
+          region: "UY-RV (Solo Departamento de Rivera, Uruguay)",
           count: parsed.elements.length,
           elements: parsed.elements,
         });

@@ -191,6 +191,13 @@ export function RiveraMap({
       }
     }
 
+    const escapeHtml = (value: string) =>
+      value
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+
     stops.forEach((stop) => {
       const isSelected = stop.id === selectedStopId;
       let marker = stopMarkersRef.current.get(stop.id);
@@ -200,7 +207,7 @@ export function RiveraMap({
         el.type = "button";
         el.setAttribute("aria-label", `Parada ${stop.name}`);
         el.className =
-          "group relative flex items-center justify-center focus:outline-none cursor-pointer";
+          "group relative flex items-center justify-center p-1 focus:outline-none cursor-pointer";
         el.addEventListener("click", (ev) => {
           ev.stopPropagation();
           onSelectStopRef.current(stop.id);
@@ -210,41 +217,74 @@ export function RiveraMap({
           .setLngLat([stop.lng, stop.lat])
           .addTo(map);
         stopMarkersRef.current.set(stop.id, marker);
+      } else {
+        marker.setLngLat([stop.lng, stop.lat]);
       }
 
       const el = marker.getElement();
-      const baseColor = stop.isCitizenReported
+      const isOsmStop =
+        stop.landmarks?.includes("Fuente: OpenStreetMap") ?? false;
+      const isIdrStop = stop.landmarks?.includes("Fuente: IDR 2026") ?? false;
+
+      const baseColor = isOsmStop
+        ? "#0891b2"
+        : stop.isCitizenReported
         ? "#d97706"
         : stop.zone === "interior"
         ? "#059669"
+        : isIdrStop
+        ? "#2563eb"
         : "#1d4ed8";
+
+      const borderColor = isSelected
+        ? "#ffffff"
+        : isOsmStop
+        ? "#e0f2fe"
+        : stop.isCitizenReported
+        ? "#fef3c7"
+        : "#ffffff";
+
+      const sizePx = isSelected
+        ? "22px"
+        : isOsmStop || stop.isCitizenReported
+        ? "14px"
+        : "16px";
+
+      const ringShadow =
+        isOsmStop || stop.isCitizenReported
+          ? `0 0 0 2px ${baseColor}44, 0 2px 6px rgba(15,23,42,0.42)`
+          : "0 2px 8px rgba(15,23,42,0.45)";
 
       el.innerHTML = `
         <div style="
-          width: ${isSelected ? "22px" : "15px"};
-          height: ${isSelected ? "22px" : "15px"};
+          width: ${sizePx};
+          height: ${sizePx};
           background: ${isSelected ? "#0f172a" : baseColor};
-          border: ${isSelected ? "3.5px" : "2.5px"} solid #ffffff;
+          border: ${isSelected ? "3.5px" : "2.5px"} solid ${borderColor};
           border-radius: 9999px;
-          box-shadow: 0 2px 8px rgba(15,23,42,0.45);
+          box-shadow: ${ringShadow};
           transition: all 0.2s ease;
         "></div>
         <span style="
           position: absolute;
-          top: ${isSelected ? "25px" : "18px"};
+          top: ${isSelected ? "28px" : "22px"};
           white-space: nowrap;
-          background: rgba(15, 23, 42, 0.88);
+          background: rgba(15, 23, 42, 0.9);
           color: #ffffff;
           font-size: 11px;
           font-weight: 600;
-          padding: 2px 6px;
+          padding: 2px 7px;
           border-radius: 6px;
           pointer-events: none;
           opacity: ${isSelected ? "1" : "0"};
           transition: opacity 0.15s ease;
-        " class="group-hover:!opacity-100">${stop.name}</span>
+        " class="group-hover:!opacity-100">${escapeHtml(stop.name)}</span>
       `;
-      el.style.zIndex = isSelected ? "25" : "10";
+      el.style.zIndex = isSelected
+        ? "25"
+        : isOsmStop || stop.isCitizenReported
+        ? "12"
+        : "15";
     });
   }, [stops, selectedStopId]);
 

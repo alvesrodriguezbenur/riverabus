@@ -10,6 +10,7 @@ import {
   RIVERA_STOPS,
   TRACKING_SOURCE_META,
   TransitCategory,
+  TransitRoute,
   TransitStop,
 } from "@/data/riveraTransitData";
 import {
@@ -185,10 +186,9 @@ export default function RiveraBusPage() {
   const [citizenReports, setCitizenReports] = useState<CitizenStopReport[]>([]);
   const [supabaseStops, setSupabaseStops] = useState<TransitStop[]>([]);
   const [liveRows, setLiveRows] = useState<LiveBusPingRow[]>([]);
+  const [snappedLines, setSnappedLines] =
+    useState<TransitRoute[]>(RIVERA_ROUTES);
   const [tickNow, setTickNow] = useState<number>(() => Date.now());
-  const [simulatedBuses, setSimulatedBuses] = useState<ActiveBus[]>(() =>
-    getSimulatedActiveBuses(Date.now())
-  );
 
   // Monitor online/offline status, load local citizen stops & real Supabase stops (OSM + IDR + GTFS)
   useEffect(() => {
@@ -251,15 +251,61 @@ export default function RiveraBusPage() {
     };
   }, []);
 
+  // Snap route polylines to real streets & highways via /api/osrm-route
+  useEffect(() => {
+    let active = true;
+
+    const snapRoutesToStreets = async () => {
+      const results = await Promise.allSettled(
+        RIVERA_ROUTES.map(async (line) => {
+          const resp = await fetch("/api/osrm-route", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ coords: line.coordinates }),
+          });
+          if (!resp.ok) return line;
+          const data = (await resp.json()) as {
+            ok?: boolean;
+            coordinates?: [number, number][];
+          };
+          if (
+            data.ok &&
+            Array.isArray(data.coordinates) &&
+            data.coordinates.length >= 2
+          ) {
+            return { ...line, coordinates: data.coordinates };
+          }
+          return line;
+        })
+      );
+
+      if (!active) return;
+
+      setSnappedLines(
+        results.map((res, idx) =>
+          res.status === "fulfilled" ? res.value : RIVERA_ROUTES[idx]
+        )
+      );
+    };
+
+    void snapRoutesToStreets();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   // Update simulated hybrid bus positions every 2.5 seconds
   useEffect(() => {
     const interval = setInterval(() => {
-      const now = Date.now();
-      setTickNow(now);
-      setSimulatedBuses(getSimulatedActiveBuses(now));
+      setTickNow(Date.now());
     }, 2500);
     return () => clearInterval(interval);
   }, []);
+
+  const simulatedBuses: ActiveBus[] = useMemo(
+    () => getSimulatedActiveBuses(tickNow, snappedLines),
+    [tickNow, snappedLines]
+  );
 
   const liveBuses: ActiveBus[] = useMemo(
     () => liveRows.map((row) => liveRowToActiveBus(row, tickNow)),
@@ -303,7 +349,7 @@ export default function RiveraBusPage() {
 
   const filteredRoutes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return RIVERA_ROUTES.filter((r) => {
+    return snappedLines.filter((r) => {
       if (!matchesFilter(r.category)) return false;
       if (!q) return true;
       return (
@@ -313,7 +359,7 @@ export default function RiveraBusPage() {
         r.destination.toLowerCase().includes(q)
       );
     });
-  }, [categoryFilter, searchQuery]);
+  }, [snappedLines, categoryFilter, searchQuery]);
 
   const filteredStops = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -360,8 +406,8 @@ export default function RiveraBusPage() {
 
   const selectedStopArrivals = useMemo(() => {
     if (!selectedStop) return [];
-    return getStopArrivals(selectedStop.id, activeBuses);
-  }, [selectedStop, activeBuses]);
+    return getStopArrivals(selectedStop.id, activeBuses, new Date(tickNow), snappedLines);
+  }, [selectedStop, activeBuses, tickNow, snappedLines]);
 
   const handleCameraPreset = (preset: "ciudad" | "departamento") => {
     setActivePreset(preset);

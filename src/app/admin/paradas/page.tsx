@@ -582,10 +582,46 @@ export default function AdminParadasPage() {
 
       const elements = payload.elements;
 
-      // Build reference list of existing coordinates (official + already loaded reports)
+      // Limpiar paradas antiguas de OpenStreetMap (ej. Santana do Livramento) en localStorage antes de importar UY-RV
+      if (typeof window !== "undefined") {
+        try {
+          const raw = window.localStorage.getItem(
+            "riverabus_citizen_stop_reports_v1"
+          );
+          if (raw) {
+            const parsed = JSON.parse(raw) as CitizenStopReport[];
+            if (Array.isArray(parsed)) {
+              const cleaned = parsed.filter(
+                (item) =>
+                  !(
+                    typeof item?.notes === "string" &&
+                    item.notes.includes("Fuente: OpenStreetMap")
+                  )
+              );
+              window.localStorage.setItem(
+                "riverabus_citizen_stop_reports_v1",
+                JSON.stringify(cleaned)
+              );
+            }
+          }
+        } catch {
+          // Ignore localStorage read/write errors
+        }
+      }
+
+      // Build reference list of existing coordinates (official + remaining non-local-OSM reports)
       const existingCoords: { lat: number; lng: number }[] = [
         ...RIVERA_STOPS.map((s) => ({ lat: s.lat, lng: s.lng })),
-        ...reports.map((r) => ({ lat: r.lat, lng: r.lng })),
+        ...reports
+          .filter(
+            (r) =>
+              !(
+                r.origin === "local" &&
+                typeof r.notes === "string" &&
+                r.notes.includes("Fuente: OpenStreetMap")
+              )
+          )
+          .map((r) => ({ lat: r.lat, lng: r.lng })),
       ];
 
       const newStops: BulkImportStopInput[] = [];
@@ -645,7 +681,8 @@ export default function AdminParadasPage() {
       }
 
       if (newStops.length === 0) {
-        const msg = `✓ Se consultó OpenStreetMap (${elements.length} nodos encontrados): todas las paradas ya estaban cargadas en RiveraBus.`;
+        await loadReports();
+        const msg = `✓ Se consultó OpenStreetMap (${elements.length} nodos encontrados): todas las paradas de Rivera ya estaban cargadas en RiveraBus.`;
         setImportFeedback({ type: "info", message: msg });
         showToast(msg);
         return;
