@@ -302,7 +302,7 @@ export function getStopArrivals(
   const simulatedArrivals: StopArrival[] = [];
   const realRouteDestKeys = new Set<string>();
 
-  // 1. Prioritize REAL GPS buses from Supabase (live_bus_pings)
+  // 1. Prioritize REAL GPS buses from Supabase (live_bus_pings), including custom/free driver lines
   const realBuses = activeBuses.filter(isRealLiveBus);
   realBuses.forEach((bus) => {
     const matchedRoute = routes.find((r) => r.id === bus.routeId);
@@ -311,7 +311,8 @@ export function getStopArrivals(
       : false;
     const distKm = haversineKm(bus.lat, bus.lng, targetStop.lat, targetStop.lng);
 
-    // Show real GPS bus if its route serves this stop OR if it's within 25 km (e.g. OSM/IDR/citizen stops)
+    // Show real GPS bus if its route serves this stop, OR if it's a custom/free line
+    // (not in RIVERA_ROUTES) or any live bus near OSM/IDR/citizen stops (within 25 km, always covering < 6 km)
     if (!routeServesStop && distKm > 25) return;
 
     const distanceMeters = Math.max(0, Math.round(distKm * 1000));
@@ -320,20 +321,23 @@ export function getStopArrivals(
       Math.round((distKm / Math.max(18, bus.speedKmh)) * 60)
     );
     const arrivalDate = new Date(now.getTime() + etaMinutes * 60_000);
+    const safeCode = bus.routeCode?.trim() || "LIBRE";
+    const safeName = bus.routeName?.trim() || safeCode;
+    const safeDestination = bus.destination?.trim() || safeName;
 
-    realRouteDestKeys.add(`${bus.routeId}::${bus.destination}`);
+    realRouteDestKeys.add(`${bus.routeId}::${safeDestination}`);
     realArrivals.push({
       busId: bus.id,
       routeId: bus.routeId,
-      routeCode: bus.routeCode,
-      routeName: bus.routeName,
-      operator: bus.operator,
+      routeCode: safeCode,
+      routeName: safeName,
+      operator: bus.operator?.trim() || "Operador Local",
       category: bus.category,
-      destination: bus.destination,
+      destination: safeDestination,
       etaMinutes,
       scheduledTime: formatHHMM(arrivalDate),
       trackingSource: bus.trackingSource,
-      color: bus.color,
+      color: bus.color || "#059669",
       isRealLive: true,
       distanceMeters,
     });

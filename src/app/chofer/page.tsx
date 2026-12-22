@@ -13,6 +13,7 @@ import PinGate from "@/components/PinGate";
 import {
   AlertTriangle,
   ArrowLeft,
+  BookmarkPlus,
   Bus,
   CheckCircle2,
   CloudOff,
@@ -22,6 +23,7 @@ import {
   Gauge,
   MapPin,
   Navigation,
+  Pencil,
   Play,
   Radio,
   RefreshCw,
@@ -30,12 +32,16 @@ import {
   SignalZero,
   Square,
   Trash2,
+  X,
 } from "lucide-react";
 
 interface TelemetryPing {
   id: string;
   routeId: string;
   routeCode: string;
+  routeName?: string;
+  company?: string;
+  category?: TransitCategory;
   busNumber: string;
   direction: "ida" | "vuelta";
   lat: number;
@@ -48,9 +54,44 @@ interface TelemetryPing {
   synced: boolean;
 }
 
+interface CustomDriverLine {
+  id: string;
+  code: string;
+  name: string;
+  company: string;
+  category: TransitCategory;
+  savedAt: string;
+}
+
+interface ActiveDriverRoute {
+  id: string;
+  code: string;
+  name: string;
+  operator: string;
+  company: string;
+  category: TransitCategory;
+  color: string;
+  origin: string;
+  destination: string;
+  coordinates: [number, number][];
+}
+
 const OFFLINE_BUFFER_KEY = "riverabus_driver_offline_buffer_v1";
 const LAST_SYNC_KEY = "riverabus_driver_last_sync_v1";
 const LIVE_STATE_KEY = "riverabus_driver_live_ping_v1";
+const CUSTOM_LINES_KEY = "riverabus_custom_driver_lines_v1";
+
+// Polilínea de respaldo por el centro de Rivera (Av. Sarandí → Plaza Artigas → Terminal → Bv. Pte. Viera → Barrio Bisio)
+const CUSTOM_FALLBACK_COORDS: [number, number][] = [
+  [-55.5508, -30.8976],
+  [-55.5482, -30.8998],
+  [-55.5455, -30.9016],
+  [-55.5446, -30.9025],
+  [-55.5418, -30.9044],
+  [-55.5389, -30.9065],
+  [-55.5356, -30.9091],
+  [-55.5318, -30.9122],
+];
 
 const CATEGORY_ORDER: TransitCategory[] = [
   "rural_interior",
@@ -58,6 +99,78 @@ const CATEGORY_ORDER: TransitCategory[] = [
   "suburbano",
   "interdepartamental",
 ];
+
+function slugifyCustomLine(code: string, name: string): string {
+  const raw = `${code} ${name}`
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 36);
+  return raw || "libre";
+}
+
+function buildCustomRoute(
+  codeRaw: string,
+  nameRaw: string,
+  companyRaw: string,
+  category: TransitCategory
+): ActiveDriverRoute {
+  const code = codeRaw.trim().toUpperCase().slice(0, 8) || "LIBRE";
+  const name = nameRaw.trim() || "Línea Libre Rivera";
+  const company = companyRaw.trim() || "Operador Local";
+  const slug = slugifyCustomLine(code, name);
+
+  const splitParts = name
+    .split(/\s*[–—↔-]\s*/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const origin = splitParts.length >= 2 ? splitParts[0] : "Rivera";
+  const destination =
+    splitParts.length >= 2 ? splitParts[splitParts.length - 1] : name;
+
+  return {
+    id: `custom-${slug}`,
+    code,
+    name,
+    operator: company,
+    company,
+    category,
+    color: CATEGORY_META[category]?.color ?? "#059669",
+    origin,
+    destination,
+    coordinates: CUSTOM_FALLBACK_COORDS,
+  };
+}
+
+function loadCustomDriverLines(): CustomDriverLine[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_LINES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is CustomDriverLine =>
+        Boolean(item) &&
+        typeof item.id === "string" &&
+        typeof item.code === "string" &&
+        typeof item.name === "string"
+    );
+  } catch {
+    return [];
+  }
+}
+
+function saveCustomDriverLines(lines: CustomDriverLine[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(CUSTOM_LINES_KEY, JSON.stringify(lines));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 function loadOfflineBuffer(): TelemetryPing[] {
   if (typeof window === "undefined") return [];
@@ -94,10 +207,26 @@ function formatTime(iso: string | null): string {
 }
 
 export default function ChoferPage() {
+  // Line mode: preset catalog vs free/custom driver line
+  const [lineMode, setLineMode] = useState<"preset" | "custom">("preset");
   // Default to Ruta 27 Vichadero (interior profundo) so rural buffer demo is immediately clear
   const [selectedRouteId, setSelectedRouteId] = useState<string>(
     "rural-vichadero"
   );
+  // Custom line fields
+  const [customCode, setCustomCode] = useState<string>("");
+  const [customName, setCustomName] = useState<string>("");
+  const [customCompany, setCustomCompany] = useState<string>("");
+  const [customCategory, setCustomCategory] =
+    useState<TransitCategory>("urbano");
+  const [savedCustomLines, setSavedCustomLines] = useState<CustomDriverLine[]>(
+    []
+  );
+  const [customNotice, setCustomNotice] = useState<{
+    type: "ok" | "warn";
+    text: string;
+  } | null>(null);
+
   const [busNumber, setBusNumber] = useState<string>("104");
   const [direction, setDirection] = useState<"ida" | "vuelta">("ida");
 
@@ -143,11 +272,42 @@ export default function ChoferPage() {
     isOfflineRef.current = isOffline;
   }, [isOffline]);
 
-  const selectedRoute = useMemo(
-    () =>
-      RIVERA_ROUTES.find((r) => r.id === selectedRouteId) ?? RIVERA_ROUTES[0],
-    [selectedRouteId]
-  );
+  const selectedRoute: ActiveDriverRoute = useMemo(() => {
+    if (lineMode === "custom") {
+      return buildCustomRoute(
+        customCode,
+        customName,
+        customCompany,
+        customCategory
+      );
+    }
+    const preset =
+      RIVERA_ROUTES.find((r) => r.id === selectedRouteId) ?? RIVERA_ROUTES[0];
+    return {
+      id: preset.id,
+      code: preset.code,
+      name: preset.name,
+      operator: preset.operator,
+      company: preset.operator,
+      category: preset.category,
+      color: preset.color,
+      origin: preset.origin,
+      destination: preset.destination,
+      coordinates: preset.coordinates,
+    };
+  }, [
+    lineMode,
+    selectedRouteId,
+    customCode,
+    customName,
+    customCompany,
+    customCategory,
+  ]);
+
+  const activeRouteRef = useRef<ActiveDriverRoute>(selectedRoute);
+  useEffect(() => {
+    activeRouteRef.current = selectedRoute;
+  }, [selectedRoute]);
 
   const groupedRoutes = useMemo(() => {
     return CATEGORY_ORDER.map((cat) => ({
@@ -157,9 +317,10 @@ export default function ChoferPage() {
     })).filter((g) => g.routes.length > 0);
   }, []);
 
-  // Load persisted offline buffer & network listeners on mount
+  // Load persisted offline buffer, saved custom lines & network listeners on mount
   useEffect(() => {
     setBrowserOnline(typeof navigator !== "undefined" ? navigator.onLine : true);
+    setSavedCustomLines(loadCustomDriverLines());
     const stored = loadOfflineBuffer();
     if (stored.length > 0) {
       setOfflineBuffer(stored);
@@ -183,6 +344,81 @@ export default function ChoferPage() {
     };
   }, []);
 
+  const persistCustomLine = useCallback(
+    (
+      codeRaw: string,
+      nameRaw: string,
+      companyRaw: string,
+      category: TransitCategory
+    ): ActiveDriverRoute => {
+      const built = buildCustomRoute(codeRaw, nameRaw, companyRaw, category);
+      const entry: CustomDriverLine = {
+        id: built.id,
+        code: built.code,
+        name: built.name,
+        company: built.company,
+        category: built.category,
+        savedAt: new Date().toISOString(),
+      };
+      setSavedCustomLines((prev) => {
+        const filtered = prev.filter(
+          (item) =>
+            item.id !== entry.id &&
+            !(
+              item.code.toUpperCase() === entry.code &&
+              item.name.toLowerCase() === entry.name.toLowerCase()
+            )
+        );
+        const next = [entry, ...filtered].slice(0, 15);
+        saveCustomDriverLines(next);
+        return next;
+      });
+      return built;
+    },
+    []
+  );
+
+  const handleSaveCustomLine = () => {
+    const trimmedCode = customCode.trim().toUpperCase().slice(0, 8);
+    const trimmedName = customName.trim();
+    if (!trimmedCode || !trimmedName) {
+      setCustomNotice({
+        type: "warn",
+        text: "Completá al menos el Código corto y el Nombre / Recorrido para guardarla.",
+      });
+      return;
+    }
+    const saved = persistCustomLine(
+      trimmedCode,
+      trimmedName,
+      customCompany,
+      customCategory
+    );
+    setCustomCode(saved.code);
+    setCustomNotice({
+      type: "ok",
+      text: `Línea [${saved.code}] guardada en tus rápidas.`,
+    });
+  };
+
+  const handleSelectSavedCustomLine = (line: CustomDriverLine) => {
+    if (isTransmitting) return;
+    setCustomCode(line.code);
+    setCustomName(line.name);
+    setCustomCompany(line.company);
+    setCustomCategory(line.category);
+    setCustomNotice(null);
+  };
+
+  const handleDeleteSavedCustomLine = (id: string) => {
+    if (isTransmitting) return;
+    setSavedCustomLines((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      saveCustomDriverLines(next);
+      return next;
+    });
+  };
+
   const sendPingToSupabase = useCallback(
     async (ping: TelemetryPing, isOfflineSync: boolean) => {
       if (!isSupabaseConfigured) {
@@ -193,18 +429,29 @@ export default function ChoferPage() {
         return { ok: false, error: "Supabase no configurado" };
       }
 
-      const routeMeta =
-        RIVERA_ROUTES.find((r) => r.id === ping.routeId) ?? selectedRoute;
+      const presetMatch = RIVERA_ROUTES.find((r) => r.id === ping.routeId);
+      const fallbackRoute = activeRouteRef.current;
+
+      const lineId = ping.routeId || fallbackRoute.id;
+      const lineCode =
+        ping.routeCode || presetMatch?.code || fallbackRoute.code;
+      const lineName =
+        ping.routeName || presetMatch?.name || fallbackRoute.name;
+      const company =
+        ping.company || presetMatch?.operator || fallbackRoute.company;
+      const category: TransitCategory =
+        ping.category || presetMatch?.category || fallbackRoute.category;
+
       const cleanBusNum = ping.busNumber.replace(/[^a-zA-Z0-9_-]/g, "") || "SN";
-      const vehicleId = `chofer-${routeMeta.id}-${cleanBusNum}`;
+      const vehicleId = `chofer-${lineId}-${cleanBusNum}`;
 
       const result = await publishLiveBusPing({
         vehicle_id: vehicleId,
-        line_id: routeMeta.id,
-        line_code: routeMeta.code,
-        line_name: routeMeta.name,
-        company: routeMeta.operator,
-        category: routeMeta.category,
+        line_id: lineId,
+        line_code: lineCode,
+        line_name: lineName,
+        company,
+        category,
         direction: ping.direction === "ida" ? "Ida" : "Vuelta",
         source: "app_chofer",
         lat: ping.lat,
@@ -218,7 +465,7 @@ export default function ChoferPage() {
       if (result.ok) {
         setSupabaseStatus({
           state: "ok",
-          message: "En vivo • Enviando a Supabase",
+          message: `En vivo • [${lineCode}] Enviando a Supabase`,
         });
       } else {
         const rawErr = result.error || "Error al enviar a Supabase";
@@ -236,7 +483,7 @@ export default function ChoferPage() {
 
       return result;
     },
-    [selectedRoute]
+    []
   );
 
   // Sync offline buffer automatically whenever signal returns
@@ -301,11 +548,15 @@ export default function ChoferPage() {
     ) => {
       const nowIso = new Date().toISOString();
       const offlineNow = isOfflineRef.current;
+      const route = activeRouteRef.current;
 
       const ping: TelemetryPing = {
         id: `ping-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        routeId: selectedRoute.id,
-        routeCode: selectedRoute.code,
+        routeId: route.id,
+        routeCode: route.code,
+        routeName: route.name,
+        company: route.company,
+        category: route.category,
         busNumber: busNumber.trim() || "S/N",
         direction,
         lat: Number(lat.toFixed(6)),
@@ -340,7 +591,7 @@ export default function ChoferPage() {
         void sendPingToSupabase(ping, false);
       }
     },
-    [selectedRoute.id, selectedRoute.code, busNumber, direction, sendPingToSupabase]
+    [busNumber, direction, sendPingToSupabase]
   );
 
   // Stop all GPS watchers / simulators
@@ -371,18 +622,19 @@ export default function ChoferPage() {
 
   // Start simulated GPS along the selected route polyline
   const startSimulatedFallback = useCallback(
-    (reason: string) => {
+    (reason: string, routeOverride?: ActiveDriverRoute) => {
       if (simIntervalRef.current !== null) {
         window.clearInterval(simIntervalRef.current);
       }
 
+      const route = routeOverride ?? activeRouteRef.current;
       setGpsMode("gps_simulated");
       setGpsNotice(reason);
 
       const orderedCoords =
         direction === "ida"
-          ? selectedRoute.coordinates
-          : [...selectedRoute.coordinates].reverse();
+          ? route.coordinates
+          : [...route.coordinates].reverse();
 
       const emitSimPoint = () => {
         simProgressRef.current = (simProgressRef.current + 0.025) % 1;
@@ -392,11 +644,11 @@ export default function ChoferPage() {
         );
 
         const baseSpeed =
-          selectedRoute.category === "urbano"
+          route.category === "urbano"
             ? 28
-            : selectedRoute.category === "suburbano"
+            : route.category === "suburbano"
             ? 38
-            : selectedRoute.category === "rural_interior"
+            : route.category === "rural_interior"
             ? 68
             : 82;
         const jitter = Math.round((Math.random() - 0.5) * 12);
@@ -408,12 +660,49 @@ export default function ChoferPage() {
       emitSimPoint();
       simIntervalRef.current = window.setInterval(emitSimPoint, 4000);
     },
-    [direction, selectedRoute, recordPing]
+    [direction, recordPing]
   );
 
   const startTransmission = useCallback(() => {
     setSyncBanner(null);
     setGpsNotice(null);
+
+    let resolvedRoute = selectedRoute;
+
+    if (lineMode === "custom") {
+      const missingCode = !customCode.trim();
+      const missingName = !customName.trim();
+      const finalCode = customCode.trim().toUpperCase().slice(0, 8) || "LIBRE";
+      const finalName = customName.trim() || "Línea Libre Rivera";
+      const finalCompany = customCompany.trim() || "Operador Local";
+
+      if (missingCode) setCustomCode(finalCode);
+      if (missingName) setCustomName(finalName);
+
+      // Save automatically in localStorage so the driver has it ready next day
+      resolvedRoute = persistCustomLine(
+        finalCode,
+        finalName,
+        finalCompany,
+        customCategory
+      );
+      activeRouteRef.current = resolvedRoute;
+
+      if (missingCode || missingName) {
+        setCustomNotice({
+          type: "warn",
+          text: `Se usaron valores por defecto ([${finalCode}] ${finalName}) y se guardó en tus líneas rápidas.`,
+        });
+      } else {
+        setCustomNotice({
+          type: "ok",
+          text: `Transmitiendo línea propia [${finalCode}] y guardada en tus rápidas.`,
+        });
+      }
+    } else {
+      activeRouteRef.current = selectedRoute;
+    }
+
     setIsTransmitting(true);
     lastWatchEmitRef.current = 0;
 
@@ -424,8 +713,9 @@ export default function ChoferPage() {
     ) {
       startSimulatedFallback(
         forceSimulatedGps
-          ? "Modo GPS simulado activado para pruebas sobre el trazado de la línea."
-          : "Geolocalización no disponible en este navegador. Usando recorrido GPS simulado."
+          ? `Modo GPS simulado activado para pruebas sobre [${resolvedRoute.code}].`
+          : "Geolocalización no disponible en este navegador. Usando recorrido GPS simulado.",
+        resolvedRoute
       );
       return;
     }
@@ -473,7 +763,8 @@ export default function ChoferPage() {
           watchIdRef.current = null;
         }
         startSimulatedFallback(
-          `GPS real no disponible (${err.message || "permiso denegado"}). Activado fallback simulado sobre ${selectedRoute.code}.`
+          `GPS real no disponible (${err.message || "permiso denegado"}). Activado fallback simulado sobre ${resolvedRoute.code}.`,
+          resolvedRoute
         );
       },
       {
@@ -482,7 +773,18 @@ export default function ChoferPage() {
         timeout: 7000,
       }
     );
-  }, [forceSimulatedGps, recordPing, selectedRoute.code, startSimulatedFallback]);
+  }, [
+    customCategory,
+    customCode,
+    customCompany,
+    customName,
+    forceSimulatedGps,
+    lineMode,
+    persistCustomLine,
+    recordPing,
+    selectedRoute,
+    startSimulatedFallback,
+  ]);
 
   const handleToggleTransmission = () => {
     if (isTransmitting) {
@@ -579,36 +881,258 @@ export default function ChoferPage() {
             </span>
           </div>
 
-          {/* Line selector grouped by category */}
-          <div className="space-y-1.5">
-            <label
-              htmlFor="route-select"
-              className="block text-xs font-semibold text-slate-300"
-            >
-              Línea / Ruta asignada
-            </label>
-            <select
-              id="route-select"
-              value={selectedRouteId}
+          {/* Mode Tabs: Preset catalog vs Free / Custom line */}
+          <div
+            role="tablist"
+            aria-label="Modo de selección de línea"
+            className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-950 border border-slate-800"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={lineMode === "preset"}
               disabled={isTransmitting}
-              onChange={(e) => setSelectedRouteId(e.target.value)}
-              className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-3 text-sm font-semibold text-white focus:outline-none focus:ring-2 focus:ring-teal-500 disabled:opacity-60"
+              onClick={() => {
+                setLineMode("preset");
+                setCustomNotice(null);
+              }}
+              className={`py-2.5 px-3 rounded-lg text-xs sm:text-sm font-bold transition-colors flex items-center justify-center gap-1.5 ${
+                lineMode === "preset"
+                  ? "bg-teal-600 text-white shadow-sm"
+                  : "text-slate-400 hover:text-white"
+              } disabled:opacity-50 disabled:cursor-not-allowed`}
             >
-              {groupedRoutes.map((group) => (
-                <optgroup key={group.category} label={group.label}>
-                  {group.routes.map((route) => (
-                    <option key={route.id} value={route.id}>
-                      [{route.code}] {route.name} — {route.operator}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-            <p className="text-[11px] text-slate-400">
-              Recorrido: <strong className="text-slate-200">{selectedRoute.origin}</strong>{" "}
-              ↔ <strong className="text-slate-200">{selectedRoute.destination}</strong>
-            </p>
+              <Bus className="w-3.5 h-3.5 shrink-0" />
+              <span>Líneas cargadas</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={lineMode === "custom"}
+              disabled={isTransmitting}
+              onClick={() => {
+                setLineMode("custom");
+                setCustomNotice(null);
+              }}
+              className={`py-2.5 px-3 rounded-lg text-xs sm:text-sm font-bold transition-colors flex items-center justify-center gap-1.5 ${
+                lineMode === "custom"
+                  ? "bg-emerald-600 text-white shadow-sm"
+                  : "text-slate-400 hover:text-white"
+              } disabled:opacity-50 disabled:cursor-not-allowed`}
+            >
+              <Pencil className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">✏️ Línea libre (nombre propio)</span>
+            </button>
           </div>
+
+          {lineMode === "preset" ? (
+            /* Line selector grouped by category */
+            <div className="space-y-1.5">
+              <label
+                htmlFor="route-select"
+                className="block text-xs font-semibold text-slate-300"
+              >
+                Línea / Ruta asignada
+              </label>
+              <select
+                id="route-select"
+                value={selectedRouteId}
+                disabled={isTransmitting}
+                onChange={(e) => setSelectedRouteId(e.target.value)}
+                className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-3 text-sm font-semibold text-white focus:outline-none focus:ring-2 focus:ring-teal-500 disabled:opacity-60"
+              >
+                {groupedRoutes.map((group) => (
+                  <optgroup key={group.category} label={group.label}>
+                    {group.routes.map((route) => (
+                      <option key={route.id} value={route.id}>
+                        [{route.code}] {route.name} — {route.operator}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+              <p className="text-[11px] text-slate-400">
+                Recorrido:{" "}
+                <strong className="text-slate-200">{selectedRoute.origin}</strong>{" "}
+                ↔{" "}
+                <strong className="text-slate-200">
+                  {selectedRoute.destination}
+                </strong>
+              </p>
+            </div>
+          ) : (
+            /* Custom / Free Driver Line Form */
+            <div className="space-y-3 rounded-xl bg-slate-950/70 border border-emerald-500/30 p-3.5">
+              {/* Saved quick lines chips */}
+              {savedCustomLines.length > 0 && (
+                <div className="space-y-1.5">
+                  <span className="block text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                    Mis líneas guardadas
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {savedCustomLines.map((line) => {
+                      const isActive =
+                        customCode.trim().toUpperCase() === line.code &&
+                        customName.trim() === line.name;
+                      return (
+                        <div
+                          key={line.id}
+                          className={`inline-flex items-center rounded-lg border text-xs font-semibold transition-colors ${
+                            isActive
+                              ? "bg-emerald-500/20 border-emerald-400 text-emerald-200"
+                              : "bg-slate-900 border-slate-700 text-slate-200 hover:border-slate-500"
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            disabled={isTransmitting}
+                            onClick={() => handleSelectSavedCustomLine(line)}
+                            className="px-2.5 py-1.5 text-left truncate max-w-[210px] disabled:opacity-50"
+                            title={`${line.code} — ${line.name} (${line.company})`}
+                          >
+                            <span className="font-extrabold text-emerald-300 mr-1">
+                              {line.code}
+                            </span>
+                            <span className="text-slate-300">{line.name}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isTransmitting}
+                            onClick={() => handleDeleteSavedCustomLine(line.id)}
+                            aria-label={`Borrar línea guardada ${line.code}`}
+                            title="Borrar línea guardada"
+                            className="px-1.5 py-1.5 text-slate-400 hover:text-rose-400 border-l border-slate-700/80 disabled:opacity-40"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* 4 mobile-friendly inputs */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="space-y-1">
+                  <label
+                    htmlFor="custom-code"
+                    className="block text-xs font-semibold text-slate-300"
+                  >
+                    Código corto *
+                  </label>
+                  <input
+                    id="custom-code"
+                    type="text"
+                    maxLength={8}
+                    disabled={isTransmitting}
+                    value={customCode}
+                    onChange={(e) => {
+                      setCustomCode(e.target.value.toUpperCase().slice(0, 8));
+                      if (customNotice) setCustomNotice(null);
+                    }}
+                    placeholder="Ej: L9, CERR, B2"
+                    className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm font-extrabold uppercase tracking-wider text-white placeholder:text-slate-500 placeholder:font-normal placeholder:normal-case focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:opacity-60"
+                  />
+                </div>
+
+                <div className="sm:col-span-2 space-y-1">
+                  <label
+                    htmlFor="custom-name"
+                    className="block text-xs font-semibold text-slate-300"
+                  >
+                    Nombre / Recorrido *
+                  </label>
+                  <input
+                    id="custom-name"
+                    type="text"
+                    maxLength={80}
+                    disabled={isTransmitting}
+                    value={customName}
+                    onChange={(e) => {
+                      setCustomName(e.target.value);
+                      if (customNotice) setCustomNotice(null);
+                    }}
+                    placeholder="Ej: Centro – Barrio Bisio – Mandubí"
+                    className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm font-semibold text-white placeholder:text-slate-500 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:opacity-60"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label
+                    htmlFor="custom-company"
+                    className="block text-xs font-semibold text-slate-300"
+                  >
+                    Empresa / Operador
+                  </label>
+                  <input
+                    id="custom-company"
+                    type="text"
+                    maxLength={60}
+                    disabled={isTransmitting}
+                    value={customCompany}
+                    onChange={(e) => setCustomCompany(e.target.value)}
+                    placeholder="Ej: Urbano Rivera, Jota Turismo"
+                    className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm font-semibold text-white placeholder:text-slate-500 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:opacity-60"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label
+                    htmlFor="custom-category"
+                    className="block text-xs font-semibold text-slate-300"
+                  >
+                    Categoría
+                  </label>
+                  <select
+                    id="custom-category"
+                    value={customCategory}
+                    disabled={isTransmitting}
+                    onChange={(e) =>
+                      setCustomCategory(e.target.value as TransitCategory)
+                    }
+                    className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm font-semibold text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:opacity-60"
+                  >
+                    <option value="urbano">Urbano</option>
+                    <option value="suburbano">Suburbano / Frontera</option>
+                    <option value="rural_interior">Interior Profundo</option>
+                    <option value="interdepartamental">Interdepartamental</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Save quick line button & inline notice */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={isTransmitting}
+                  onClick={handleSaveCustomLine}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/45 text-emerald-200 text-xs font-bold transition-colors disabled:opacity-50"
+                >
+                  <BookmarkPlus className="w-4 h-4" />
+                  <span>Guardar línea en mis rápidas</span>
+                </button>
+                <span className="text-[11px] text-slate-400">
+                  También se guarda automáticamente al iniciar transmisión.
+                </span>
+              </div>
+
+              {customNotice && (
+                <p
+                  role="status"
+                  className={`text-xs font-semibold px-3 py-2 rounded-lg border ${
+                    customNotice.type === "ok"
+                      ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-200"
+                      : "bg-amber-500/15 border-amber-500/35 text-amber-200"
+                  }`}
+                >
+                  {customNotice.text}
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Bus number & Direction */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
