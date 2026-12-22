@@ -27,6 +27,114 @@ export function getSupabaseClient(): SupabaseClient | null {
   return cachedClient;
 }
 
+export interface SupabaseHealthStatus {
+  configured: boolean;
+  connected: boolean;
+  projectHost: string | null;
+  counts: {
+    stops: number;
+    citizenReports: number;
+    liveBuses: number;
+  };
+  error?: string;
+}
+
+function extractProjectHost(url: string): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return url;
+  }
+}
+
+/**
+ * Performs a live health check against Supabase (`stops`, `citizen_stop_reports`, `live_bus_pings`)
+ * using exact head counts in parallel, exposing real errors without swallowing them.
+ */
+export async function checkSupabaseHealth(): Promise<SupabaseHealthStatus> {
+  const projectHost = extractProjectHost(SUPABASE_URL);
+
+  if (!isSupabaseConfigured) {
+    return {
+      configured: false,
+      connected: false,
+      projectHost,
+      counts: { stops: 0, citizenReports: 0, liveBuses: 0 },
+      error:
+        "Faltan variables NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY en Vercel",
+    };
+  }
+
+  const isOnline = typeof navigator !== "undefined" ? navigator.onLine : true;
+  if (!isOnline) {
+    return {
+      configured: true,
+      connected: false,
+      projectHost,
+      counts: { stops: 0, citizenReports: 0, liveBuses: 0 },
+      error: "Navegador sin conexión a internet (Modo Offline).",
+    };
+  }
+
+  const client = getSupabaseClient();
+  if (!client) {
+    return {
+      configured: false,
+      connected: false,
+      projectHost,
+      counts: { stops: 0, citizenReports: 0, liveBuses: 0 },
+      error: "No se pudo inicializar el cliente de Supabase.",
+    };
+  }
+
+  try {
+    const [stopsRes, reportsRes, busesRes] = await Promise.all([
+      client.from("stops").select("*", { count: "exact", head: true }),
+      client
+        .from("citizen_stop_reports")
+        .select("*", { count: "exact", head: true }),
+      client
+        .from("live_bus_pings")
+        .select("*", { count: "exact", head: true }),
+    ]);
+
+    const errors: string[] = [];
+    if (stopsRes.error) {
+      errors.push(`stops: ${stopsRes.error.message}`);
+    }
+    if (reportsRes.error) {
+      errors.push(`citizen_stop_reports: ${reportsRes.error.message}`);
+    }
+    if (busesRes.error) {
+      errors.push(`live_bus_pings: ${busesRes.error.message}`);
+    }
+
+    return {
+      configured: true,
+      connected: errors.length === 0,
+      projectHost,
+      counts: {
+        stops: stopsRes.count ?? 0,
+        citizenReports: reportsRes.count ?? 0,
+        liveBuses: busesRes.count ?? 0,
+      },
+      error: errors.length > 0 ? errors.join(" | ") : undefined,
+    };
+  } catch (err) {
+    return {
+      configured: true,
+      connected: false,
+      projectHost,
+      counts: { stops: 0, citizenReports: 0, liveBuses: 0 },
+      error:
+        err instanceof Error
+          ? err.message
+          : "Error de red al verificar conexión con Supabase.",
+    };
+  }
+}
+
 export function loadLocalStopReports(): CitizenStopReport[] {
   if (typeof window === "undefined") return [];
   try {
@@ -110,17 +218,38 @@ export async function saveCitizenStopReport(
   return { report: newReport, mode: "offline_queue" };
 }
 
+export interface SyncPendingResult {
+  syncedCount: number;
+  failedCount: number;
+  lastError?: string;
+}
+
 /**
  * Attempts to sync any pending offline reports when connection & Supabase are available.
+ * Returns syncedCount, failedCount and the real lastError from Supabase if any insert fails.
  */
-export async function syncPendingStopReports(): Promise<number> {
+export async function syncPendingStopReports(): Promise<SyncPendingResult> {
   const client = getSupabaseClient();
-  if (!client || (typeof navigator !== "undefined" && !navigator.onLine)) {
-    return 0;
+  if (!client) {
+    return {
+      syncedCount: 0,
+      failedCount: 0,
+      lastError:
+        "Faltan variables NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY en Vercel",
+    };
+  }
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    return {
+      syncedCount: 0,
+      failedCount: 0,
+      lastError: "Sin conexión a internet (Modo Offline).",
+    };
   }
 
   const reports = loadLocalStopReports();
   let syncedCount = 0;
+  let failedCount = 0;
+  let lastError: string | undefined;
 
   const updated = await Promise.all(
     reports.map(async (r) => {
@@ -128,19 +257,26 @@ export async function syncPendingStopReports(): Promise<number> {
       try {
         const { error } = await client.from("citizen_stop_reports").insert({
           name: r.name,
-          locality: r.locality,
+          locality: r.locality || "Rivera",
           category: r.category,
-          lat: r.lat,
-          lng: r.lng,
-          has_shelter: r.hasShelter,
+          lat: Number(r.lat.toFixed(6)),
+          lng: Number(r.lng.toFixed(6)),
+          has_shelter: Boolean(r.hasShelter),
           notes: r.notes ?? null,
+          status: "pendiente",
         });
         if (!error) {
           syncedCount += 1;
           return { ...r, synced: true };
         }
-      } catch {
-        // Keep queued
+        failedCount += 1;
+        lastError = error.message;
+      } catch (err) {
+        failedCount += 1;
+        lastError =
+          err instanceof Error
+            ? err.message
+            : "Error de red al sincronizar reporte con Supabase.";
       }
       return r;
     })
@@ -149,7 +285,27 @@ export async function syncPendingStopReports(): Promise<number> {
   if (syncedCount > 0) {
     persistLocalStopReports(updated);
   }
-  return syncedCount;
+  return { syncedCount, failedCount, lastError };
+}
+
+/**
+ * Marks specific local stop reports as synced in localStorage.
+ */
+export function markLocalStopReportsSynced(ids: string[]): void {
+  if (ids.length === 0) return;
+  const idSet = new Set(ids);
+  const current = loadLocalStopReports();
+  let changed = false;
+  const next = current.map((r) => {
+    if (idSet.has(r.id) && !r.synced) {
+      changed = true;
+      return { ...r, synced: true };
+    }
+    return r;
+  });
+  if (changed) {
+    persistLocalStopReports(next);
+  }
 }
 
 export type LiveBusSource = "gps_oficial" | "app_chofer" | "crowdsourcing";
@@ -524,6 +680,7 @@ export interface BulkImportResult {
   skipped: number;
   mode: "supabase" | "offline_queue";
   error?: string;
+  lastError?: string;
 }
 
 /**
@@ -591,6 +748,7 @@ export async function bulkImportStopsToSupabase(
         skipped: stops.length - inserted,
         mode: "supabase",
         error: lastError,
+        lastError,
       };
     }
 
@@ -601,14 +759,20 @@ export async function bulkImportStopsToSupabase(
       skipped: stops.length - fallbackSaved,
       mode: "offline_queue",
       error: lastError,
+      lastError,
     };
   }
 
   const localSaved = saveBulkToLocalQueue(validStops);
+  const offlineError = !isSupabaseConfigured
+    ? "Faltan variables NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY en Vercel"
+    : "Sin conexión a internet (Modo Offline).";
   return {
     inserted: localSaved,
     skipped: stops.length - localSaved,
     mode: "offline_queue",
+    error: offlineError,
+    lastError: offlineError,
   };
 }
 

@@ -20,12 +20,14 @@ import {
   haversineKm,
 } from "@/lib/hybridTracker";
 import {
+  checkSupabaseHealth,
   fetchActiveLiveBuses,
   fetchSupabaseStops,
   LiveBusPingRow,
   loadLocalStopReports,
   mergeUniqueStops,
   subscribeToLiveBuses,
+  SupabaseHealthStatus,
   syncPendingStopReports,
 } from "@/lib/supabase";
 import { RiveraMap } from "@/components/RiveraMap";
@@ -185,6 +187,8 @@ export default function RiveraBusPage() {
 
   const [citizenReports, setCitizenReports] = useState<CitizenStopReport[]>([]);
   const [supabaseStops, setSupabaseStops] = useState<TransitStop[]>([]);
+  const [supabaseHealth, setSupabaseHealth] =
+    useState<SupabaseHealthStatus | null>(null);
   const [liveRows, setLiveRows] = useState<LiveBusPingRow[]>([]);
   const [snappedLines, setSnappedLines] =
     useState<TransitRoute[]>(RIVERA_ROUTES);
@@ -197,9 +201,13 @@ export default function RiveraBusPage() {
     setCitizenReports(loadLocalStopReports());
 
     const refreshSupabaseStops = async () => {
-      const remoteStops = await fetchSupabaseStops();
+      const [remoteStops, healthStatus] = await Promise.all([
+        fetchSupabaseStops(),
+        checkSupabaseHealth(),
+      ]);
       if (active) {
         setSupabaseStops(remoteStops);
+        setSupabaseHealth(healthStatus);
       }
     };
 
@@ -207,14 +215,19 @@ export default function RiveraBusPage() {
 
     const handleOnline = () => {
       setIsOnline(true);
-      syncPendingStopReports().then((count) => {
-        if (count > 0) {
+      syncPendingStopReports().then((res) => {
+        if (res.syncedCount > 0) {
           setCitizenReports(loadLocalStopReports());
         }
         void refreshSupabaseStops();
       });
     };
-    const handleOffline = () => setIsOnline(false);
+    const handleOffline = () => {
+      setIsOnline(false);
+      void checkSupabaseHealth().then((status) => {
+        if (active) setSupabaseHealth(status);
+      });
+    };
 
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
@@ -511,6 +524,29 @@ export default function RiveraBusPage() {
               </>
             )}
           </div>
+
+          {supabaseHealth && (
+            <div
+              title={
+                supabaseHealth.connected
+                  ? `Supabase conectado (${supabaseHealth.projectHost ?? "cloud"}) • Paradas en nube: ${supabaseHealth.counts.stops + supabaseHealth.counts.citizenReports} (stops: ${supabaseHealth.counts.stops}, reportes: ${supabaseHealth.counts.citizenReports}, GPS vivos: ${supabaseHealth.counts.liveBuses})`
+                  : `Supabase no conectado: ${supabaseHealth.error ?? "Sin conexión a la nube"}`
+              }
+              className={`flex items-center gap-1.5 px-2.5 py-2 rounded-2xl text-xs font-bold shadow-md backdrop-blur-md border ${
+                supabaseHealth.connected
+                  ? "bg-emerald-50/95 text-emerald-800 border-emerald-200"
+                  : "bg-rose-50/95 text-rose-700 border-rose-200"
+              }`}
+            >
+              <span>
+                {supabaseHealth.connected
+                  ? "☁️ Supabase OK"
+                  : !supabaseHealth.configured
+                  ? "☁️ Sin Supabase"
+                  : "☁️ Error nube"}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Right: Real vs Demo Toggle + Quick Links + Map View + Language + Citizen Map CTA */}

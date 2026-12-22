@@ -11,10 +11,13 @@ import {
 import {
   BulkImportStopInput,
   bulkImportStopsToSupabase,
+  checkSupabaseHealth,
   getSupabaseClient,
   haversineMeters,
   isSupabaseConfigured,
   loadLocalStopReports,
+  markLocalStopReportsSynced,
+  SupabaseHealthStatus,
   syncPendingStopReports,
 } from "@/lib/supabase";
 import {
@@ -395,12 +398,26 @@ export default function AdminParadasPage() {
   } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [supabaseConnected, setSupabaseConnected] = useState(false);
+  const [health, setHealth] = useState<SupabaseHealthStatus | null>(null);
+  const [checkingHealth, setCheckingHealth] = useState(false);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
     setTimeout(() => {
       setToast((current) => (current === message ? null : current));
-    }, 3200);
+    }, 4500);
+  }, []);
+
+  const refreshHealth = useCallback(async () => {
+    setCheckingHealth(true);
+    try {
+      const status = await checkSupabaseHealth();
+      setHealth(status);
+      setSupabaseConnected(status.connected);
+      return status;
+    } finally {
+      setCheckingHealth(false);
+    }
   }, []);
 
   const loadReports = useCallback(async () => {
@@ -498,8 +515,22 @@ export default function AdminParadasPage() {
   }, []);
 
   useEffect(() => {
-    loadReports();
-  }, [loadReports]);
+    void loadReports();
+    void refreshHealth();
+  }, [loadReports, refreshHealth]);
+
+  const handleTestSupabase = async () => {
+    const status = await refreshHealth();
+    if (status.connected) {
+      showToast(
+        `✓ Supabase conectado (${status.projectHost}): ${status.counts.stops} stops, ${status.counts.citizenReports} reportes, ${status.counts.liveBuses} buses GPS.`
+      );
+    } else {
+      showToast(
+        `Error de Supabase: ${status.error || "No se pudo conectar con Supabase."}`
+      );
+    }
+  };
 
   const handleUpdateStatus = async (
     report: ModeratedStopReport,
@@ -515,43 +546,122 @@ export default function AdminParadasPage() {
     savedStatuses[report.id] = newStatus;
     persistSavedStatuses(savedStatuses);
 
-    // Best-effort sync of moderation status to Supabase if remote record
-    if (report.origin === "supabase") {
-      const client = getSupabaseClient();
-      if (client) {
+    let remoteError: string | null = null;
+    const client = getSupabaseClient();
+    const isOnline = typeof navigator !== "undefined" ? navigator.onLine : true;
+
+    if (client && isOnline) {
+      if (report.origin === "supabase") {
         try {
-          await client
+          const { error } = await client
             .from("citizen_stop_reports")
             .update({ status: newStatus })
             .eq("id", report.id);
-        } catch {
-          // Local status remains persisted even if Supabase lacks status column or offline
+          if (error) {
+            remoteError = error.message;
+          }
+        } catch (err) {
+          remoteError =
+            err instanceof Error ? err.message : "Error de red al actualizar.";
         }
+      } else if (report.origin === "local") {
+        // Persist local-only stop into Supabase citizen_stop_reports with its new status
+        try {
+          const { error } = await client.from("citizen_stop_reports").insert({
+            name: report.name,
+            locality: report.locality || "Rivera",
+            category: report.category,
+            lat: Number(report.lat.toFixed(6)),
+            lng: Number(report.lng.toFixed(6)),
+            has_shelter: Boolean(report.hasShelter),
+            notes: report.notes ?? null,
+            status: newStatus,
+          });
+          if (!error) {
+            markLocalStopReportsSynced([report.id]);
+          } else {
+            // Fallback if RLS requires initial status='pendiente'
+            const { data: insertedRow, error: fallbackErr } = await client
+              .from("citizen_stop_reports")
+              .insert({
+                name: report.name,
+                locality: report.locality || "Rivera",
+                category: report.category,
+                lat: Number(report.lat.toFixed(6)),
+                lng: Number(report.lng.toFixed(6)),
+                has_shelter: Boolean(report.hasShelter),
+                notes: report.notes ?? null,
+                status: "pendiente",
+              })
+              .select("id")
+              .single();
+
+            if (!fallbackErr && insertedRow?.id) {
+              markLocalStopReportsSynced([report.id]);
+              const { error: updErr } = await client
+                .from("citizen_stop_reports")
+                .update({ status: newStatus })
+                .eq("id", insertedRow.id);
+              if (updErr) {
+                remoteError = updErr.message;
+              }
+            } else {
+              remoteError = fallbackErr?.message ?? error.message;
+            }
+          }
+        } catch (err) {
+          remoteError =
+            err instanceof Error
+              ? err.message
+              : "Error de red al subir parada a Supabase.";
+        }
+      }
+
+      await refreshHealth();
+      if (report.origin === "local" && !remoteError) {
+        await loadReports();
       }
     }
 
-    const actionLabel =
+    const baseLabel =
       newStatus === "aprobada"
         ? `Parada "${report.name}" aprobada y lista para GeoJSON.`
         : newStatus === "rechazada"
         ? `Parada "${report.name}" marcada como rechazada.`
         : `Parada "${report.name}" devuelta a pendiente.`;
-    showToast(actionLabel);
+
+    showToast(
+      remoteError
+        ? `${baseLabel} (Aviso Supabase: ${remoteError})`
+        : baseLabel
+    );
   };
 
   const handleSyncOfflineQueue = async () => {
     setSyncing(true);
-    const syncedCount = await syncPendingStopReports();
+    const syncResult = await syncPendingStopReports();
     await loadReports();
+    await refreshHealth();
     setSyncing(false);
-    if (syncedCount > 0) {
-      showToast(`Se sincronizaron ${syncedCount} reporte(s) con Supabase.`);
+
+    if (syncResult.syncedCount > 0 && syncResult.failedCount === 0) {
+      showToast(
+        `✓ Se subieron ${syncResult.syncedCount} reporte(s) pendientes a Supabase.`
+      );
+    } else if (syncResult.syncedCount > 0 && syncResult.failedCount > 0) {
+      showToast(
+        `Se subieron ${syncResult.syncedCount} reporte(s), pero fallaron ${syncResult.failedCount}: ${syncResult.lastError ?? "Error desconocido"}`
+      );
+    } else if (syncResult.failedCount > 0 || syncResult.lastError) {
+      showToast(
+        `Error al sincronizar con Supabase: ${syncResult.lastError ?? "Revisá conexión o políticas RLS."}`
+      );
     } else if (!isSupabaseConfigured) {
       showToast(
-        "Modo local activo: los reportes se conservan en el navegador."
+        "Modo local activo: faltan variables NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY."
       );
     } else {
-      showToast("No había reportes pendientes de sincronización.");
+      showToast("✓ Todo sincronizado: no había reportes locales pendientes.");
     }
   };
 
@@ -690,13 +800,17 @@ export default function AdminParadasPage() {
 
       const result = await bulkImportStopsToSupabase(newStops);
       await loadReports();
+      await refreshHealth();
 
       const modeSuffix =
         result.mode === "supabase"
-          ? ""
-          : " [guardadas en cola local offline]";
+          ? " en Supabase"
+          : ` [cola local offline${result.lastError ? `: ${result.lastError}` : ""}]`;
       const summary = `✓ Se importaron ${result.inserted} paradas reales de OpenStreetMap (${urbanCount} urbanas, ${interiorCount} del interior)${modeSuffix}`;
-      setImportFeedback({ type: "success", message: summary });
+      setImportFeedback({
+        type: result.mode === "supabase" ? "success" : "info",
+        message: summary,
+      });
       showToast(summary);
     } finally {
       setImportingOsm(false);
@@ -735,13 +849,17 @@ export default function AdminParadasPage() {
 
       const result = await bulkImportStopsToSupabase(stopsToImport);
       await loadReports();
+      await refreshHealth();
 
       const modeSuffix =
         result.mode === "supabase"
           ? " en Supabase"
-          : " en cola local offline";
+          : ` en cola local offline${result.lastError ? ` (${result.lastError})` : ""}`;
       const summary = `✓ Pack Oficial IDR 2026 cargado: ${result.inserted} paradas nuevas (${urbanCount} urbanas, ${interiorCount} del interior)${modeSuffix}.`;
-      setImportFeedback({ type: "success", message: summary });
+      setImportFeedback({
+        type: result.mode === "supabase" ? "success" : "info",
+        message: summary,
+      });
       showToast(summary);
     } finally {
       setImportingIdr(false);
@@ -768,22 +886,112 @@ export default function AdminParadasPage() {
     );
 
     const client = getSupabaseClient();
-    const remoteIds = pending
-      .filter((r) => r.origin === "supabase")
-      .map((r) => r.id);
-    if (client && remoteIds.length > 0) {
-      try {
-        await client
-          .from("citizen_stop_reports")
-          .update({ status: "aprobada" })
-          .in("id", remoteIds);
-      } catch {
-        // Local approval remains active even if anon RLS prevents remote UPDATE
+    const isOnline = typeof navigator !== "undefined" ? navigator.onLine : true;
+    let remoteError: string | null = null;
+    let syncedLocalCount = 0;
+
+    if (client && isOnline) {
+      // 1. Update already-remote pending records
+      const remoteIds = pending
+        .filter((r) => r.origin === "supabase")
+        .map((r) => r.id);
+      if (remoteIds.length > 0) {
+        try {
+          const { error } = await client
+            .from("citizen_stop_reports")
+            .update({ status: "aprobada" })
+            .in("id", remoteIds);
+          if (error) {
+            remoteError = error.message;
+          }
+        } catch (err) {
+          remoteError =
+            err instanceof Error ? err.message : "Error de red en UPDATE.";
+        }
+      }
+
+      // 2. Insert local-only unsynced pending records into Supabase
+      const localUnsynced = pending.filter(
+        (r) => r.origin === "local" && !r.synced
+      );
+      if (localUnsynced.length > 0) {
+        const BATCH_SIZE = 50;
+        const syncedIds: string[] = [];
+
+        for (let i = 0; i < localUnsynced.length; i += BATCH_SIZE) {
+          const slice = localUnsynced.slice(i, i + BATCH_SIZE);
+          const payload = slice.map((r) => ({
+            name: r.name,
+            locality: r.locality || "Rivera",
+            category: r.category,
+            lat: Number(r.lat.toFixed(6)),
+            lng: Number(r.lng.toFixed(6)),
+            has_shelter: Boolean(r.hasShelter),
+            notes: r.notes ?? null,
+            status: "aprobada" as const,
+          }));
+
+          try {
+            const { error } = await client
+              .from("citizen_stop_reports")
+              .insert(payload);
+
+            if (!error) {
+              syncedLocalCount += slice.length;
+              syncedIds.push(...slice.map((s) => s.id));
+            } else {
+              // Fallback if RLS insert policy requires status='pendiente'
+              const fallbackPayload = payload.map((p) => ({
+                ...p,
+                status: "pendiente" as const,
+              }));
+              const { data: insertedRows, error: fbErr } = await client
+                .from("citizen_stop_reports")
+                .insert(fallbackPayload)
+                .select("id");
+
+              if (!fbErr && Array.isArray(insertedRows)) {
+                syncedLocalCount += slice.length;
+                syncedIds.push(...slice.map((s) => s.id));
+                const idsToApprove = insertedRows
+                  .map((row) => row.id)
+                  .filter(Boolean);
+                if (idsToApprove.length > 0) {
+                  const { error: updErr } = await client
+                    .from("citizen_stop_reports")
+                    .update({ status: "aprobada" })
+                    .in("id", idsToApprove);
+                  if (updErr) remoteError = updErr.message;
+                }
+              } else {
+                remoteError = fbErr?.message ?? error.message;
+              }
+            }
+          } catch (err) {
+            remoteError =
+              err instanceof Error ? err.message : "Error de red en INSERT.";
+          }
+        }
+
+        if (syncedIds.length > 0) {
+          markLocalStopReportsSynced(syncedIds);
+        }
+      }
+
+      await refreshHealth();
+      if (syncedLocalCount > 0) {
+        await loadReports();
       }
     }
 
+    const extraCloud =
+      syncedLocalCount > 0
+        ? ` (${syncedLocalCount} subidas a Supabase)`
+        : "";
     showToast(
-      `✓ Se aprobaron ${pending.length} parada(s) pendiente(s) en lote.`
+      remoteError
+        ? `✓ Se aprobaron ${pending.length} parada(s)${extraCloud}. Aviso Supabase: ${remoteError}`
+        : `✓ Se aprobaron ${pending.length} parada(s) pendiente(s) en lote${extraCloud}.`
     );
   };
 
@@ -925,6 +1133,18 @@ export default function AdminParadasPage() {
 
             <button
               type="button"
+              onClick={handleTestSupabase}
+              disabled={checkingHealth}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-60 text-slate-700 text-xs sm:text-sm font-semibold transition-colors"
+            >
+              <Database
+                className={`w-4 h-4 ${checkingHealth ? "animate-pulse" : ""}`}
+              />
+              Probar Supabase
+            </button>
+
+            <button
+              type="button"
               onClick={handleSyncOfflineQueue}
               disabled={syncing}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-60 text-slate-700 text-xs sm:text-sm font-semibold transition-colors"
@@ -966,6 +1186,82 @@ export default function AdminParadasPage() {
             </button>
           </div>
         )}
+
+        {/* Live Supabase Diagnostics Card */}
+        <section
+          aria-label="Diagnóstico en Vivo de Supabase"
+          className={`rounded-2xl border p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3 ${
+            health === null
+              ? "bg-slate-50 border-slate-200 text-slate-700"
+              : health.connected
+              ? "bg-emerald-50 border-emerald-200 text-emerald-950"
+              : "bg-rose-50 border-rose-200 text-rose-950"
+          }`}
+        >
+          <div className="space-y-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-extrabold uppercase tracking-wide opacity-75">
+                Diagnóstico en Vivo de Supabase
+              </span>
+              {health === null ? (
+                <span className="inline-flex items-center gap-1 text-xs font-bold">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  Verificando tablas en la nube...
+                </span>
+              ) : health.connected ? (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-xs font-bold">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  ✓ Conectado a Supabase ({health.projectHost ?? "cloud"})
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-xs font-bold">
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  Sin conexión real a Supabase
+                  {health.projectHost ? ` (${health.projectHost})` : ""}
+                </span>
+              )}
+            </div>
+
+            {health?.connected ? (
+              <p className="text-xs sm:text-sm font-semibold text-emerald-900">
+                Paradas base (<code className="font-mono">stops</code>):{" "}
+                <strong className="font-extrabold">{health.counts.stops}</strong>{" "}
+                · Reportes en nube (
+                <code className="font-mono">citizen_stop_reports</code>):{" "}
+                <strong className="font-extrabold">
+                  {health.counts.citizenReports}
+                </strong>{" "}
+                · Buses GPS en vivo (
+                <code className="font-mono">live_bus_pings</code>):{" "}
+                <strong className="font-extrabold">
+                  {health.counts.liveBuses}
+                </strong>
+              </p>
+            ) : health ? (
+              <p className="text-xs sm:text-sm font-semibold text-rose-800 break-words">
+                Causa exacta:{" "}
+                {health.error ||
+                  "Faltan variables NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY en Vercel"}
+              </p>
+            ) : null}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleTestSupabase}
+            disabled={checkingHealth}
+            className={`self-start md:self-center shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+              health?.connected
+                ? "bg-white border-emerald-300 text-emerald-800 hover:bg-emerald-100"
+                : "bg-white border-rose-300 text-rose-800 hover:bg-rose-100"
+            }`}
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${checkingHealth ? "animate-spin" : ""}`}
+            />
+            Probar Supabase
+          </button>
+        </section>
 
         {/* Featured Card: Importar Paradas Reales: OpenStreetMap + IDR */}
         <section className="bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950 text-white rounded-2xl border border-slate-800 p-5 sm:p-6 shadow-lg space-y-4">

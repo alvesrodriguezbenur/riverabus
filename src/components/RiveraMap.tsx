@@ -57,8 +57,8 @@ export function RiveraMap({
   const mapRef = useRef<maplibregl.Map | null>(null);
   const mapLoadedRef = useRef(false);
 
-  const stopMarkersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
   const busMarkersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
+  const stopPopupRef = useRef<maplibregl.Popup | null>(null);
 
   const onSelectStopRef = useRef(onSelectStop);
   const onSelectBusRef = useRef(onSelectBus);
@@ -68,6 +68,13 @@ export function RiveraMap({
   // Initialize MapLibre GL JS instance once
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
+
+    const escapeHtml = (value: string) =>
+      value
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
 
     const map = new maplibregl.Map({
       container: containerRef.current,
@@ -81,6 +88,13 @@ export function RiveraMap({
       new maplibregl.NavigationControl({ showCompass: true }),
       "bottom-right"
     );
+
+    const stopPopup = new maplibregl.Popup({
+      closeButton: false,
+      closeOnClick: false,
+      offset: 12,
+    });
+    stopPopupRef.current = stopPopup;
 
     map.on("load", () => {
       mapLoadedRef.current = true;
@@ -123,13 +137,171 @@ export function RiveraMap({
           "line-opacity": ["case", ["get", "highlighted"], 0.98, 0.78],
         },
       });
+
+      // Native WebGL GeoJSON source & layers for transit stops (0px drift on zoom/pan)
+      map.addSource("rivera-stops", {
+        type: "geojson",
+        data: {
+          type: "FeatureCollection",
+          features: [],
+        },
+      });
+
+      map.addLayer({
+        id: "rivera-stops-halo",
+        type: "circle",
+        source: "rivera-stops",
+        paint: {
+          "circle-radius": [
+            "match",
+            ["get", "stopType"],
+            "selected",
+            17,
+            "osm",
+            10.5,
+            "citizen",
+            10.5,
+            "interior",
+            12,
+            "oficial",
+            12,
+            11,
+          ],
+          "circle-color": [
+            "match",
+            ["get", "stopType"],
+            "selected",
+            "#0f172a",
+            "osm",
+            "#0891b2",
+            "citizen",
+            "#d97706",
+            "interior",
+            "#059669",
+            "oficial",
+            "#1d4ed8",
+            "#1d4ed8",
+          ],
+          "circle-opacity": [
+            "match",
+            ["get", "stopType"],
+            "selected",
+            0.28,
+            0.18,
+          ],
+        },
+      });
+
+      map.addLayer({
+        id: "rivera-stops-circle",
+        type: "circle",
+        source: "rivera-stops",
+        paint: {
+          "circle-radius": [
+            "match",
+            ["get", "stopType"],
+            "selected",
+            10,
+            "osm",
+            6.5,
+            "citizen",
+            6.5,
+            "interior",
+            7.5,
+            "oficial",
+            7.5,
+            7.5,
+          ],
+          "circle-color": [
+            "match",
+            ["get", "stopType"],
+            "selected",
+            "#0f172a",
+            "osm",
+            "#0891b2",
+            "citizen",
+            "#d97706",
+            "interior",
+            "#059669",
+            "oficial",
+            "#1d4ed8",
+            "#1d4ed8",
+          ],
+          "circle-stroke-color": [
+            "match",
+            ["get", "stopType"],
+            "selected",
+            "#ffffff",
+            "osm",
+            "#e0f2fe",
+            "citizen",
+            "#fef3c7",
+            "interior",
+            "#ffffff",
+            "oficial",
+            "#ffffff",
+            "#ffffff",
+          ],
+          "circle-stroke-width": [
+            "match",
+            ["get", "stopType"],
+            "selected",
+            3.5,
+            "osm",
+            2,
+            "citizen",
+            2,
+            "interior",
+            2.5,
+            "oficial",
+            2.5,
+            2.5,
+          ],
+        },
+      });
+
+      map.on("click", "rivera-stops-circle", (e) => {
+        const feature = e.features?.[0];
+        const stopId = feature?.properties?.id;
+        if (typeof stopId === "string" && stopId) {
+          onSelectStopRef.current(stopId);
+        }
+      });
+
+      map.on("mouseenter", "rivera-stops-circle", (e) => {
+        map.getCanvas().style.cursor = "pointer";
+        const feature = e.features?.[0];
+        if (!feature || feature.geometry.type !== "Point") return;
+        const coords = feature.geometry.coordinates as [number, number];
+        const name = String(feature.properties?.name ?? "Parada");
+        const locality = String(feature.properties?.locality ?? "");
+
+        stopPopup
+          .setLngLat(coords)
+          .setHTML(
+            `<div style="font-family:system-ui,-apple-system,sans-serif;line-height:1.25;padding:1px 2px;">
+              <div style="font-size:12px;font-weight:700;color:#0f172a;">${escapeHtml(name)}</div>
+              ${
+                locality
+                  ? `<div style="font-size:11px;font-weight:500;color:#475569;margin-top:1px;">${escapeHtml(locality)}</div>`
+                  : ""
+              }
+            </div>`
+          )
+          .addTo(map);
+      });
+
+      map.on("mouseleave", "rivera-stops-circle", () => {
+        map.getCanvas().style.cursor = "";
+        stopPopup.remove();
+      });
     });
 
     mapRef.current = map;
 
     return () => {
-      stopMarkersRef.current.forEach((m) => m.remove());
-      stopMarkersRef.current.clear();
+      stopPopup.remove();
+      stopPopupRef.current = null;
       busMarkersRef.current.forEach((m) => m.remove());
       busMarkersRef.current.clear();
       map.remove();
@@ -176,116 +348,69 @@ export function RiveraMap({
     }
   }, [routes, selectedBusId, buses]);
 
-  // Sync Stop Markers
+  // Update GeoJSON stops layer whenever filtered stops or selected stop changes
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
 
-    const currentIds = new Set(stops.map((s) => s.id));
+    const updateStopsSource = () => {
+      const source = map.getSource("rivera-stops") as
+        | maplibregl.GeoJSONSource
+        | undefined;
+      if (!source) return;
 
-    // Remove stale stop markers
-    for (const [id, marker] of stopMarkersRef.current.entries()) {
-      if (!currentIds.has(id)) {
-        marker.remove();
-        stopMarkersRef.current.delete(id);
-      }
-    }
+      const features = stops
+        .filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lng))
+        .map((stop) => {
+          const isSelected = stop.id === selectedStopId;
+          const isOsmStop =
+            stop.landmarks?.includes("Fuente: OpenStreetMap") ?? false;
 
-    const escapeHtml = (value: string) =>
-      value
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+          const stopType = isSelected
+            ? "selected"
+            : isOsmStop
+            ? "osm"
+            : stop.isCitizenReported
+            ? "citizen"
+            : stop.zone === "interior"
+            ? "interior"
+            : "oficial";
 
-    stops.forEach((stop) => {
-      const isSelected = stop.id === selectedStopId;
-      let marker = stopMarkersRef.current.get(stop.id);
-
-      if (!marker) {
-        const el = document.createElement("button");
-        el.type = "button";
-        el.setAttribute("aria-label", `Parada ${stop.name}`);
-        el.className =
-          "group relative flex items-center justify-center p-1 focus:outline-none cursor-pointer";
-        el.addEventListener("click", (ev) => {
-          ev.stopPropagation();
-          onSelectStopRef.current(stop.id);
+          return {
+            type: "Feature" as const,
+            properties: {
+              id: stop.id,
+              name: stop.name,
+              locality: stop.locality,
+              stopType,
+            },
+            geometry: {
+              type: "Point" as const,
+              coordinates: [stop.lng, stop.lat] as [number, number],
+            },
+          };
         });
 
-        marker = new maplibregl.Marker({ element: el, anchor: "center" })
-          .setLngLat([stop.lng, stop.lat])
-          .addTo(map);
-        stopMarkersRef.current.set(stop.id, marker);
-      } else {
-        marker.setLngLat([stop.lng, stop.lat]);
-      }
+      // Draw selected stop on top of all other circles
+      features.sort((a, b) =>
+        a.properties.stopType === "selected"
+          ? 1
+          : b.properties.stopType === "selected"
+          ? -1
+          : 0
+      );
 
-      const el = marker.getElement();
-      const isOsmStop =
-        stop.landmarks?.includes("Fuente: OpenStreetMap") ?? false;
-      const isIdrStop = stop.landmarks?.includes("Fuente: IDR 2026") ?? false;
+      source.setData({
+        type: "FeatureCollection",
+        features,
+      });
+    };
 
-      const baseColor = isOsmStop
-        ? "#0891b2"
-        : stop.isCitizenReported
-        ? "#d97706"
-        : stop.zone === "interior"
-        ? "#059669"
-        : isIdrStop
-        ? "#2563eb"
-        : "#1d4ed8";
-
-      const borderColor = isSelected
-        ? "#ffffff"
-        : isOsmStop
-        ? "#e0f2fe"
-        : stop.isCitizenReported
-        ? "#fef3c7"
-        : "#ffffff";
-
-      const sizePx = isSelected
-        ? "22px"
-        : isOsmStop || stop.isCitizenReported
-        ? "14px"
-        : "16px";
-
-      const ringShadow =
-        isOsmStop || stop.isCitizenReported
-          ? `0 0 0 2px ${baseColor}44, 0 2px 6px rgba(15,23,42,0.42)`
-          : "0 2px 8px rgba(15,23,42,0.45)";
-
-      el.innerHTML = `
-        <div style="
-          width: ${sizePx};
-          height: ${sizePx};
-          background: ${isSelected ? "#0f172a" : baseColor};
-          border: ${isSelected ? "3.5px" : "2.5px"} solid ${borderColor};
-          border-radius: 9999px;
-          box-shadow: ${ringShadow};
-          transition: all 0.2s ease;
-        "></div>
-        <span style="
-          position: absolute;
-          top: ${isSelected ? "28px" : "22px"};
-          white-space: nowrap;
-          background: rgba(15, 23, 42, 0.9);
-          color: #ffffff;
-          font-size: 11px;
-          font-weight: 600;
-          padding: 2px 7px;
-          border-radius: 6px;
-          pointer-events: none;
-          opacity: ${isSelected ? "1" : "0"};
-          transition: opacity 0.15s ease;
-        " class="group-hover:!opacity-100">${escapeHtml(stop.name)}</span>
-      `;
-      el.style.zIndex = isSelected
-        ? "25"
-        : isOsmStop || stop.isCitizenReported
-        ? "12"
-        : "15";
-    });
+    if (mapLoadedRef.current) {
+      updateStopsSource();
+    } else {
+      map.once("load", updateStopsSource);
+    }
   }, [stops, selectedStopId]);
 
   // Sync Live / Estimated Bus Markers
@@ -311,8 +436,7 @@ export function RiveraMap({
         const el = document.createElement("button");
         el.type = "button";
         el.setAttribute("aria-label", `Ómnibus ${bus.routeCode} ${bus.destination}`);
-        el.className =
-          "relative flex items-center justify-center focus:outline-none cursor-pointer";
+        el.className = "cursor-pointer focus:outline-none bg-transparent border-0 p-0";
         el.addEventListener("click", (ev) => {
           ev.stopPropagation();
           onSelectBusRef.current(bus.id);
