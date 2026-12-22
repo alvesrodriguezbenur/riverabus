@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   CATEGORY_META,
@@ -18,6 +18,7 @@ import {
   getSimulatedActiveBuses,
   getStopArrivals,
   haversineKm,
+  haversineMeters,
 } from "@/lib/hybridTracker";
 import {
   checkSupabaseHealth,
@@ -40,12 +41,13 @@ import {
   ChevronUp,
   Compass,
   Globe,
+  Loader2,
+  LocateFixed,
   Map as MapIcon,
   MapPin,
   MapPinPlus,
   Radio,
   Search,
-  Settings,
   Smartphone,
   Umbrella,
   Wifi,
@@ -193,6 +195,15 @@ export default function RiveraBusPage() {
   const [snappedLines, setSnappedLines] =
     useState<TransitRoute[]>(RIVERA_ROUTES);
   const [tickNow, setTickNow] = useState<number>(() => Date.now());
+  const [userLocation, setUserLocation] = useState<{
+    lat: number;
+    lng: number;
+    nearestStopId: string;
+    distanceMeters: number;
+  } | null>(null);
+  const [isLocating, setIsLocating] = useState(false);
+  const [locationNotice, setLocationNotice] = useState<string | null>(null);
+  const appliedUrlStopRef = useRef(false);
 
   // Monitor online/offline status, load local citizen stops & real Supabase stops (OSM + IDR + GTFS)
   useEffect(() => {
@@ -417,10 +428,177 @@ export default function RiveraBusPage() {
     [activeBuses, selectedBusId]
   );
 
+  const updateParadaUrl = (stopId: string | null) => {
+    if (typeof window === "undefined") return;
+    try {
+      const url = new URL(window.location.href);
+      if (stopId) {
+        url.searchParams.set("parada", stopId);
+      } else {
+        url.searchParams.delete("parada");
+      }
+      window.history.replaceState(
+        {},
+        "",
+        `${url.pathname}${url.search}${url.hash}`
+      );
+    } catch {
+      // Ignore history API errors in restricted environments
+    }
+  };
+
+  // Support direct link ?parada=<id> (waits until matching stop is loaded from Supabase if needed)
+  useEffect(() => {
+    if (appliedUrlStopRef.current || allStops.length === 0) return;
+    if (typeof window === "undefined") return;
+
+    const params = new URLSearchParams(window.location.search);
+    const rawParam = params.get("parada")?.trim();
+    if (!rawParam) {
+      appliedUrlStopRef.current = true;
+      return;
+    }
+
+    const normalize = (value: string) =>
+      value
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .trim();
+
+    const normalizedParam = normalize(rawParam);
+    const matched =
+      allStops.find((s) => s.id === rawParam) ??
+      allStops.find((s) => normalize(s.id) === normalizedParam) ??
+      allStops.find((s) => normalize(s.name) === normalizedParam) ??
+      allStops.find((s) => normalize(s.name).includes(normalizedParam));
+
+    if (matched) {
+      appliedUrlStopRef.current = true;
+      setSelectedBusId(null);
+      setSelectedStopId(matched.id);
+      setMobileSheetExpanded(true);
+      setViewTarget({
+        center: [matched.lng, matched.lat],
+        zoom: matched.zone === "ciudad" ? 15.5 : 12,
+        nonce: Date.now(),
+      });
+    }
+  }, [allStops]);
+
   const selectedStopArrivals = useMemo(() => {
     if (!selectedStop) return [];
-    return getStopArrivals(selectedStop.id, activeBuses, new Date(tickNow), snappedLines);
+    return getStopArrivals(
+      selectedStop.id,
+      activeBuses,
+      new Date(tickNow),
+      snappedLines,
+      selectedStop
+    );
   }, [selectedStop, activeBuses, tickNow, snappedLines]);
+
+  const selectedStopUserDistanceMeters = useMemo(() => {
+    if (!userLocation || !selectedStop) return null;
+    return haversineMeters(
+      userLocation.lat,
+      userLocation.lng,
+      selectedStop.lat,
+      selectedStop.lng
+    );
+  }, [userLocation, selectedStop]);
+
+  const handleFindNearestStop = () => {
+    setLocationNotice(null);
+
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      setLocationNotice(
+        lang === "es"
+          ? "Tu navegador no soporta ubicación GPS. Podés buscar tu parada manualmente."
+          : "Seu navegador não suporta localização GPS. Você pode buscar sua parada manualmente."
+      );
+      return;
+    }
+
+    if (allStops.length === 0) {
+      setLocationNotice(
+        lang === "es"
+          ? "Todavía estamos cargando las paradas. Intentá de nuevo en un segundo."
+          : "Ainda estamos carregando as paradas. Tente novamente em um segundo."
+      );
+      return;
+    }
+
+    setIsLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const { latitude, longitude } = position.coords;
+        let nearest: TransitStop | null = null;
+        let minMeters = Infinity;
+
+        for (const stop of allStops) {
+          const dist = haversineMeters(latitude, longitude, stop.lat, stop.lng);
+          if (dist < minMeters) {
+            minMeters = dist;
+            nearest = stop;
+          }
+        }
+
+        setIsLocating(false);
+
+        if (!nearest) {
+          setLocationNotice(
+            lang === "es"
+              ? "No pudimos encontrar una parada cercana."
+              : "Não conseguimos encontrar uma parada próxima."
+          );
+          return;
+        }
+
+        setUserLocation({
+          lat: latitude,
+          lng: longitude,
+          nearestStopId: nearest.id,
+          distanceMeters: minMeters,
+        });
+        setSelectedBusId(null);
+        setSelectedStopId(nearest.id);
+        setMobileSheetExpanded(true);
+        updateParadaUrl(nearest.id);
+        setViewTarget({
+          center: [nearest.lng, nearest.lat],
+          zoom: 15.5,
+          nonce: Date.now(),
+        });
+      },
+      (err) => {
+        setIsLocating(false);
+        if (err.code === err.PERMISSION_DENIED) {
+          setLocationNotice(
+            lang === "es"
+              ? "No pudimos acceder a tu ubicación. Habilitá el GPS en tu navegador o buscá tu parada en el mapa."
+              : "Não conseguimos acessar sua localização. Ative o GPS no navegador ou busque sua parada no mapa."
+          );
+        } else if (err.code === err.TIMEOUT) {
+          setLocationNotice(
+            lang === "es"
+              ? "Tardó demasiado en obtener tu ubicación GPS. Intentá nuevamente al aire libre o buscá tu parada."
+              : "Demorou muito para obter sua localização GPS. Tente novamente ou busque sua parada."
+          );
+        } else {
+          setLocationNotice(
+            lang === "es"
+              ? "Ubicación no disponible en este momento. Podés elegir tu parada desde la lista o el mapa."
+              : "Localização indisponível no momento. Você pode escolher sua parada na lista ou no mapa."
+          );
+        }
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 15000,
+      }
+    );
+  };
 
   const handleCameraPreset = (preset: "ciudad" | "departamento") => {
     setActivePreset(preset);
@@ -433,6 +611,7 @@ export default function RiveraBusPage() {
     setSelectedBusId(null);
     setSelectedStopId(stopId);
     setMobileSheetExpanded(true);
+    updateParadaUrl(stopId);
     if (found) {
       setViewTarget({
         center: [found.lng, found.lat],
@@ -447,6 +626,7 @@ export default function RiveraBusPage() {
     setSelectedStopId(null);
     setSelectedBusId(busId);
     setMobileSheetExpanded(true);
+    updateParadaUrl(null);
     if (found) {
       setViewTarget({
         center: [found.lng, found.lat],
@@ -460,6 +640,7 @@ export default function RiveraBusPage() {
     setCitizenReports((prev) => [report, ...prev]);
     setSelectedBusId(null);
     setSelectedStopId(report.id);
+    updateParadaUrl(report.id);
     setViewTarget({
       center: [report.lng, report.lat],
       zoom: 14.5,
@@ -629,25 +810,6 @@ export default function RiveraBusPage() {
             </button>
           </div>
 
-          {/* Direct Links to /chofer and /admin/paradas */}
-          <Link
-            href="/chofer"
-            title="Abrir Modo Chofer / Guarda (GPS en vivo)"
-            className="flex items-center gap-1.5 px-2.5 py-2 rounded-2xl bg-white/92 backdrop-blur-md text-slate-800 hover:text-teal-700 hover:border-teal-300 border border-slate-200 shadow-md text-xs font-bold transition-colors"
-          >
-            <Smartphone className="w-3.5 h-3.5 text-teal-600" />
-            <span className="hidden sm:inline">Modo Chofer</span>
-          </Link>
-
-          <Link
-            href="/admin/paradas"
-            title="Panel de administración de paradas"
-            className="flex items-center gap-1 px-2.5 py-2 rounded-2xl bg-white/92 backdrop-blur-md text-slate-700 hover:text-slate-950 hover:border-slate-300 border border-slate-200 shadow-md text-xs font-bold transition-colors"
-          >
-            <Settings className="w-3.5 h-3.5 text-slate-500" />
-            <span className="hidden md:inline">Admin</span>
-          </Link>
-
           {/* Bilingual ES/PT Toggle (Rivera-Livramento border reality) */}
           <button
             type="button"
@@ -733,7 +895,11 @@ export default function RiveraBusPage() {
               stop={selectedStop}
               arrivals={selectedStopArrivals}
               lang={lang}
-              onBack={() => setSelectedStopId(null)}
+              userDistanceMeters={selectedStopUserDistanceMeters}
+              onBack={() => {
+                setSelectedStopId(null);
+                updateParadaUrl(null);
+              }}
               onSelectBus={handleSelectBus}
             />
           ) : selectedBus ? (
@@ -745,6 +911,46 @@ export default function RiveraBusPage() {
             />
           ) : (
             <div className="flex flex-col h-full min-h-0">
+              {/* Prominent Nearest Stop CTA (Visible on Desktop & Mobile) */}
+              <button
+                type="button"
+                onClick={handleFindNearestStop}
+                disabled={isLocating}
+                className="w-full mb-2.5 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-blue-600 to-emerald-600 hover:from-blue-700 hover:to-emerald-700 disabled:opacity-75 text-white font-extrabold text-sm shadow-md flex items-center justify-center gap-2 transition-all active:scale-[0.99]"
+              >
+                {isLocating ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                    <span>
+                      {lang === "es" ? "Ubicando..." : "Localizando..."}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <LocateFixed className="w-4 h-4 shrink-0" />
+                    <span>
+                      {lang === "es"
+                        ? "📍 Mi parada más cercana"
+                        : "📍 Minha parada mais próxima"}
+                    </span>
+                  </>
+                )}
+              </button>
+
+              {locationNotice && (
+                <div className="mb-2.5 px-3 py-2 rounded-2xl bg-amber-50 border border-amber-200 text-xs font-medium text-amber-900 flex items-start justify-between gap-2">
+                  <span>{locationNotice}</span>
+                  <button
+                    type="button"
+                    onClick={() => setLocationNotice(null)}
+                    aria-label="Cerrar aviso"
+                    className="text-amber-700 hover:text-amber-950 shrink-0 mt-0.5"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
               {/* Search Bar */}
               <div className="relative">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />

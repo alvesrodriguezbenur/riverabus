@@ -20,6 +20,8 @@ import {
   SupabaseHealthStatus,
   syncPendingStopReports,
 } from "@/lib/supabase";
+import PinGate from "@/components/PinGate";
+import StopQrModal, { StopQrTarget } from "@/components/StopQrModal";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -36,6 +38,7 @@ import {
   Globe,
   Loader2,
   MapPin,
+  QrCode,
   RefreshCw,
   RotateCcw,
   Search,
@@ -400,6 +403,35 @@ export default function AdminParadasPage() {
   const [supabaseConnected, setSupabaseConnected] = useState(false);
   const [health, setHealth] = useState<SupabaseHealthStatus | null>(null);
   const [checkingHealth, setCheckingHealth] = useState(false);
+  const [qrStop, setQrStop] = useState<StopQrTarget | null>(null);
+  const [selectedOfficialStopId, setSelectedOfficialStopId] = useState<string>(
+    RIVERA_STOPS[0]?.id ?? ""
+  );
+
+  const featuredOfficialStops = useMemo(() => {
+    const featuredIds = [
+      "terminal-rivera",
+      "plaza-artigas",
+      "hospital-rivera",
+      "tranqueras",
+      "minas-de-corrales",
+      "vichadero",
+    ];
+    return featuredIds
+      .map((id) => RIVERA_STOPS.find((s) => s.id === id))
+      .filter((s): s is (typeof RIVERA_STOPS)[number] => Boolean(s));
+  }, []);
+
+  const openOfficialStopQr = useCallback((stopId: string) => {
+    const found = RIVERA_STOPS.find((s) => s.id === stopId);
+    if (!found) return;
+    setQrStop({
+      id: found.id,
+      name: found.name,
+      locality: found.locality,
+      category: found.categories[0] ?? "urbano",
+    });
+  }, []);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -1085,6 +1117,11 @@ export default function AdminParadasPage() {
   };
 
   return (
+    <PinGate
+      role="admin"
+      title="Panel de Moderación — RiveraBus"
+      subtitle="Acceso exclusivo para administradores y relevadores de RiveraBus."
+    >
     <div className="h-dvh overflow-y-auto custom-scroll bg-slate-50 text-slate-900">
       {/* Top Bar */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
@@ -1350,6 +1387,67 @@ export default function AdminParadasPage() {
               {importFeedback.message}
             </div>
           )}
+        </section>
+
+        {/* Official Stops QR Poster Generator */}
+        <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wide text-emerald-700">
+                <QrCode className="w-3.5 h-3.5" />
+                Carteles QR para Paradas Oficiales ({RIVERA_STOPS.length})
+              </div>
+              <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
+                Generar Cartel QR Imprimible (1 clic)
+              </h2>
+              <p className="text-xs text-slate-500">
+                Imprimí carteles listos para pegar en garitas y terminales. Al
+                escanearlos, el vecino ve el ómnibus en vivo y los minutos de
+                espera.
+              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+              <select
+                aria-label="Seleccionar parada oficial para generar cartel QR"
+                value={selectedOfficialStopId}
+                onChange={(e) => setSelectedOfficialStopId(e.target.value)}
+                className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs sm:text-sm font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              >
+                {RIVERA_STOPS.map((stop) => (
+                  <option key={stop.id} value={stop.id}>
+                    {stop.name} — {stop.locality}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => openOfficialStopQr(selectedOfficialStopId)}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold shadow-sm transition-colors shrink-0"
+              >
+                <QrCode className="w-4 h-4 text-emerald-400" />
+                Generar Cartel QR
+              </button>
+            </div>
+          </div>
+
+          {/* 1-click quick chips for main terminals and interior hubs */}
+          <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100">
+            <span className="text-[11px] font-bold text-slate-500 mr-1">
+              Acceso rápido:
+            </span>
+            {featuredOfficialStops.map((stop) => (
+              <button
+                key={stop.id}
+                type="button"
+                onClick={() => openOfficialStopQr(stop.id)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 text-xs font-bold transition-colors"
+              >
+                <QrCode className="w-3.5 h-3.5 text-emerald-600" />
+                {stop.name}
+              </button>
+            ))}
+          </div>
         </section>
 
         {/* KPI Summary Strip */}
@@ -1623,6 +1721,22 @@ export default function AdminParadasPage() {
                           : "Rechazar"}
                       </button>
 
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setQrStop({
+                            id: report.id,
+                            name: report.name,
+                            locality: report.locality,
+                            category: report.category,
+                          })
+                        }
+                        className="flex-1 lg:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold transition-colors shadow-sm"
+                      >
+                        <QrCode className="w-4 h-4 text-emerald-400" />
+                        Cartel QR
+                      </button>
+
                       {report.status !== "pendiente" && (
                         <button
                           type="button"
@@ -1644,5 +1758,7 @@ export default function AdminParadasPage() {
         )}
       </main>
     </div>
+    <StopQrModal stop={qrStop} onClose={() => setQrStop(null)} />
+    </PinGate>
   );
 }

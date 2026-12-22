@@ -65,3 +65,12 @@ BEGIN
   END IF;
 END
 $$;
+
+-- Permisos explícitos de esquema y tablas para roles anon y authenticated (PostgREST)
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO anon, authenticated;
+GRANT INSERT, UPDATE, DELETE ON public.citizen_stop_reports TO anon, authenticated;
+GRANT INSERT, UPDATE ON public.live_bus_pings TO anon, authenticated;
+GRANT INSERT ON public.community_stop_reports TO anon, authenticated;
+NOTIFY pgrst, 'reload schema';
+

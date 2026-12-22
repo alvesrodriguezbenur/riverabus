@@ -41,6 +41,8 @@ export interface StopArrival {
   scheduledTime: string;
   trackingSource: TrackingSource;
   color: string;
+  isRealLive?: boolean;
+  distanceMeters?: number;
 }
 
 const EARTH_RADIUS_KM = 6371;
@@ -58,6 +60,15 @@ export function haversineKm(
     Math.sin(dLat / 2) ** 2 +
     Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
   return 2 * EARTH_RADIUS_KM * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+export function haversineMeters(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number
+): number {
+  return haversineKm(lat1, lng1, lat2, lng2) * 1000;
 }
 
 function calculateBearing(
@@ -264,20 +275,71 @@ export function getSimulatedActiveBuses(
   return buses;
 }
 
+function isRealLiveBus(bus: ActiveBus): boolean {
+  return (
+    bus.id.startsWith("live-") ||
+    ((bus.trackingSource === "app_chofer" ||
+      bus.trackingSource === "gps_oficial") &&
+      bus.lastUpdatedLabel.startsWith("GPS Real"))
+  );
+}
+
 /**
  * Computes upcoming arrivals (ETA in minutes + scheduled time + tracking source) for a given stop.
+ * Real GPS buses from Supabase (live_bus_pings) are always prioritized first with real distance & ETA.
  */
 export function getStopArrivals(
   stopId: string,
   activeBuses: ActiveBus[],
   now: Date = new Date(),
-  routes: TransitRoute[] = RIVERA_ROUTES
+  routes: TransitRoute[] = RIVERA_ROUTES,
+  targetStopOverride?: TransitStop
 ): StopArrival[] {
-  const targetStop = getStopById(stopId);
+  const targetStop = targetStopOverride ?? getStopById(stopId);
   if (!targetStop) return [];
 
-  const arrivals: StopArrival[] = [];
+  const realArrivals: StopArrival[] = [];
+  const simulatedArrivals: StopArrival[] = [];
+  const realRouteDestKeys = new Set<string>();
 
+  // 1. Prioritize REAL GPS buses from Supabase (live_bus_pings)
+  const realBuses = activeBuses.filter(isRealLiveBus);
+  realBuses.forEach((bus) => {
+    const matchedRoute = routes.find((r) => r.id === bus.routeId);
+    const routeServesStop = matchedRoute
+      ? matchedRoute.stops.some((s) => s.stopId === stopId)
+      : false;
+    const distKm = haversineKm(bus.lat, bus.lng, targetStop.lat, targetStop.lng);
+
+    // Show real GPS bus if its route serves this stop OR if it's within 25 km (e.g. OSM/IDR/citizen stops)
+    if (!routeServesStop && distKm > 25) return;
+
+    const distanceMeters = Math.max(0, Math.round(distKm * 1000));
+    const etaMinutes = Math.max(
+      1,
+      Math.round((distKm / Math.max(18, bus.speedKmh)) * 60)
+    );
+    const arrivalDate = new Date(now.getTime() + etaMinutes * 60_000);
+
+    realRouteDestKeys.add(`${bus.routeId}::${bus.destination}`);
+    realArrivals.push({
+      busId: bus.id,
+      routeId: bus.routeId,
+      routeCode: bus.routeCode,
+      routeName: bus.routeName,
+      operator: bus.operator,
+      category: bus.category,
+      destination: bus.destination,
+      etaMinutes,
+      scheduledTime: formatHHMM(arrivalDate),
+      trackingSource: bus.trackingSource,
+      color: bus.color,
+      isRealLive: true,
+      distanceMeters,
+    });
+  });
+
+  // 2. Simulated / scheduled arrivals for routes serving this stop
   routes.forEach((route) => {
     const stopOffset = route.stops.find((s) => s.stopId === stopId);
     if (!stopOffset) return;
@@ -287,8 +349,9 @@ export function getStopArrivals(
       route.stops[route.stops.length - 1]?.offsetMinutes || route.durationMinutes
     );
 
-    // Check active buses serving this route
-    const matchingBuses = activeBuses.filter((b) => b.routeId === route.id);
+    const matchingBuses = activeBuses.filter(
+      (b) => b.routeId === route.id && !isRealLiveBus(b)
+    );
 
     matchingBuses.forEach((bus) => {
       const busMinute = bus.progress * totalDuration;
@@ -304,19 +367,25 @@ export function getStopArrivals(
         // Bus already passed this stop; estimate next cycle based on frequency
         etaMinutes = Math.max(
           3,
-          Math.round(route.frequencyMinutes - (busMinute - targetMinute) % route.frequencyMinutes)
+          Math.round(
+            route.frequencyMinutes -
+              ((busMinute - targetMinute) % route.frequencyMinutes)
+          )
         );
       }
 
       // Refine ETA slightly with straight-line distance when very close
       const distKm = haversineKm(bus.lat, bus.lng, targetStop.lat, targetStop.lng);
       if (distKm < 0.8 && targetMinute >= busMinute) {
-        etaMinutes = Math.max(1, Math.round((distKm / Math.max(15, bus.speedKmh)) * 60));
+        etaMinutes = Math.max(
+          1,
+          Math.round((distKm / Math.max(15, bus.speedKmh)) * 60)
+        );
       }
 
       const arrivalDate = new Date(now.getTime() + etaMinutes * 60_000);
 
-      arrivals.push({
+      simulatedArrivals.push({
         busId: bus.id,
         routeId: route.id,
         routeCode: route.code,
@@ -328,14 +397,17 @@ export function getStopArrivals(
         scheduledTime: formatHHMM(arrivalDate),
         trackingSource: bus.trackingSource,
         color: route.color,
+        isRealLive: false,
+        distanceMeters: Math.max(0, Math.round(distKm * 1000)),
       });
     });
 
     // Ensure at least one scheduled departure appears even if frequency is long
-    if (matchingBuses.length === 0) {
+    const hasRealOnRoute = realBuses.some((b) => b.routeId === route.id);
+    if (matchingBuses.length === 0 && !hasRealOnRoute) {
       const fallbackEta = Math.min(route.frequencyMinutes, 45);
       const arrivalDate = new Date(now.getTime() + fallbackEta * 60_000);
-      arrivals.push({
+      simulatedArrivals.push({
         busId: `${route.id}-sched`,
         routeId: route.id,
         routeCode: route.code,
@@ -347,21 +419,26 @@ export function getStopArrivals(
         scheduledTime: formatHHMM(arrivalDate),
         trackingSource: "estimado_horario",
         color: route.color,
+        isRealLive: false,
       });
     }
   });
 
-  // Deduplicate by routeId+destination keeping closest ETA, then sort ascending
-  const bestByKey = new Map<string, StopArrival>();
-  for (const item of arrivals) {
+  // Deduplicate simulated arrivals by routeId+destination (skipping any covered by a real GPS bus)
+  const bestSimulatedByKey = new Map<string, StopArrival>();
+  for (const item of simulatedArrivals) {
     const key = `${item.routeId}::${item.destination}`;
-    const existing = bestByKey.get(key);
+    if (realRouteDestKeys.has(key)) continue;
+    const existing = bestSimulatedByKey.get(key);
     if (!existing || item.etaMinutes < existing.etaMinutes) {
-      bestByKey.set(key, item);
+      bestSimulatedByKey.set(key, item);
     }
   }
 
-  return Array.from(bestByKey.values()).sort(
+  const sortedReal = realArrivals.sort((a, b) => a.etaMinutes - b.etaMinutes);
+  const sortedSimulated = Array.from(bestSimulatedByKey.values()).sort(
     (a, b) => a.etaMinutes - b.etaMinutes
   );
+
+  return [...sortedReal, ...sortedSimulated];
 }

@@ -9,6 +9,7 @@ import {
 } from "@/data/riveraTransitData";
 import { interpolatePolyline } from "@/lib/hybridTracker";
 import { isSupabaseConfigured, publishLiveBusPing } from "@/lib/supabase";
+import PinGate from "@/components/PinGate";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -499,6 +500,11 @@ export default function ChoferPage() {
   const catMeta = CATEGORY_META[selectedRoute.category];
 
   return (
+    <PinGate
+      role="chofer"
+      title="Modo Chofer — RiveraBus"
+      subtitle="Ingresá el PIN de choferes autorizados para transmitir ubicación GPS en vivo."
+    >
     <div className="h-[100dvh] w-full overflow-y-auto custom-scroll bg-slate-950 text-slate-100">
       {/* Top Cab Header */}
       <header className="sticky top-0 z-20 bg-slate-900/95 backdrop-blur-md border-b border-slate-800">
@@ -995,5 +1001,6 @@ export default function ChoferPage() {
         </div>
       </main>
     </div>
+    </PinGate>
   );
 }
