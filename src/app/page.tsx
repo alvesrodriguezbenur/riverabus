@@ -293,26 +293,36 @@ export default function RiveraBusPage() {
     return `${supaCount}-${geoCount}-${sample}`;
   }, [supabaseStops, geocodedCoords]);
 
-  // Snap route polylines to real streets through each line's actual stop locations via /api/osrm-route
+  // Snap route polylines (Ida & Vuelta) to real one-way streets through each line's verified stop locations via /api/osrm-route
   useEffect(() => {
     let active = true;
 
-    const stopById = new Map<string, { lat: number; lng: number }>();
+    const stopById = new Map<string, { lat: number; lng: number; verified: boolean }>();
     const supabaseById = new Map(supabaseStops.map((s) => [s.id, s]));
     for (const s of RIVERA_STOPS) {
       const localGeo = geocodedCoords[s.id];
       const supaMatch = supabaseById.get(s.id);
       if (localGeo && Number.isFinite(localGeo.lat) && Number.isFinite(localGeo.lng)) {
-        stopById.set(s.id, localGeo);
+        stopById.set(s.id, {
+          lat: localGeo.lat,
+          lng: localGeo.lng,
+          verified: localGeo.verified ?? true,
+        });
       } else if (supaMatch && Number.isFinite(supaMatch.lat) && Number.isFinite(supaMatch.lng)) {
-        stopById.set(s.id, { lat: supaMatch.lat, lng: supaMatch.lng });
+        stopById.set(s.id, {
+          lat: supaMatch.lat,
+          lng: supaMatch.lng,
+          verified: supaMatch.verified ?? true,
+        });
       } else {
-        stopById.set(s.id, { lat: s.lat, lng: s.lng });
+        stopById.set(s.id, { lat: s.lat, lng: s.lng, verified: false });
       }
     }
 
     const buildWaypointsForLine = (line: TransitRoute): [number, number][] => {
-      const pts: { lat: number; lng: number }[] = [];
+      const verifiedPts: { lat: number; lng: number }[] = [];
+      const fallbackPts: { lat: number; lng: number }[] = [];
+
       for (const st of line.stops) {
         const p = stopById.get(st.stopId);
         if (!p) continue;
@@ -325,9 +335,13 @@ export default function RiveraBusPage() {
         ) {
           continue;
         }
-        pts.push(p);
+        if (p.verified) {
+          verifiedPts.push({ lat: p.lat, lng: p.lng });
+        }
+        fallbackPts.push({ lat: p.lat, lng: p.lng });
       }
 
+      const pts = verifiedPts.length >= 3 ? verifiedPts : fallbackPts;
       if (pts.length < 3) return line.coordinates;
 
       // Deduplicate nearby stops (< 220m) so OSRM follows clean street corridors
@@ -372,17 +386,17 @@ export default function RiveraBusPage() {
             nearestIdx = i;
           }
         }
-        // Ignore isolated jumps > 3.5 km from the chain
+        // Ignore isolated jumps > 3.0 km from the chain
         const nextPt = remaining.splice(nearestIdx, 1)[0];
-        if (nearestDist <= 3500) {
+        if (nearestDist <= 3000) {
           ordered.push(nextPt);
         }
       }
 
       if (ordered.length < 3) return line.coordinates;
 
-      // Sample up to 18 evenly distributed waypoints for fast OSRM routing
-      const MAX_WAYPOINTS = 18;
+      // Sample up to 16 evenly distributed waypoints for fast OSRM routing
+      const MAX_WAYPOINTS = 16;
       if (ordered.length <= MAX_WAYPOINTS) {
         return ordered.map((p) => [p.lng, p.lat]);
       }
@@ -396,28 +410,47 @@ export default function RiveraBusPage() {
       return sampled;
     };
 
+    const fetchOsrmPath = async (
+      coords: [number, number][]
+    ): Promise<[number, number][]> => {
+      try {
+        const resp = await fetch("/api/osrm-route", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ coords }),
+        });
+        if (!resp.ok) return coords;
+        const data = (await resp.json()) as {
+          ok?: boolean;
+          coordinates?: [number, number][];
+        };
+        if (
+          data.ok &&
+          Array.isArray(data.coordinates) &&
+          data.coordinates.length >= 2
+        ) {
+          return data.coordinates;
+        }
+      } catch {
+        // Fallback to raw waypoints
+      }
+      return coords;
+    };
+
     const snapRoutesToStreets = async () => {
       const results = await Promise.allSettled(
         RIVERA_ROUTES.map(async (line) => {
-          const waypoints = buildWaypointsForLine(line);
-          const resp = await fetch("/api/osrm-route", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ coords: waypoints }),
-          });
-          if (!resp.ok) return { ...line, coordinates: waypoints };
-          const data = (await resp.json()) as {
-            ok?: boolean;
-            coordinates?: [number, number][];
+          const idaWaypoints = buildWaypointsForLine(line);
+          const vueltaWaypoints = [...idaWaypoints].reverse();
+          const [idaCoords, vueltaCoords] = await Promise.all([
+            fetchOsrmPath(idaWaypoints),
+            fetchOsrmPath(vueltaWaypoints),
+          ]);
+          return {
+            ...line,
+            coordinates: idaCoords,
+            returnCoordinates: vueltaCoords,
           };
-          if (
-            data.ok &&
-            Array.isArray(data.coordinates) &&
-            data.coordinates.length >= 2
-          ) {
-            return { ...line, coordinates: data.coordinates };
-          }
-          return { ...line, coordinates: waypoints };
         })
       );
 
@@ -461,52 +494,44 @@ export default function RiveraBusPage() {
     return [...liveBuses, ...simulatedBuses];
   }, [busDisplayMode, liveBuses, simulatedBuses]);
 
-  // Combine official stops with Supabase (OSM + IDR 2026 + GTFS) & local citizen-mapped stops (deduped < 35m)
+  // Exclusively Micro Ltda. Rivera stops (with updated/verified coordinates from Supabase / geocoder).
+  // Strict real-location mode: excludes stops explicitly marked `verified === false` (unconfirmed estimates).
   const allStops: TransitStop[] = useMemo(() => {
     const supabaseById = new Map<string, TransitStop>();
-    const extraSupabaseStops: TransitStop[] = [];
-    const baseIds = new Set(RIVERA_STOPS.map((s) => s.id));
-
     for (const s of supabaseStops) {
-      if (baseIds.has(s.id)) {
-        supabaseById.set(s.id, s);
-      } else {
-        extraSupabaseStops.push(s);
-      }
+      supabaseById.set(s.id, s);
     }
 
     const baseWithUpdatedCoords: TransitStop[] = RIVERA_STOPS.map((stop) => {
       const localGeo = geocodedCoords[stop.id];
       const supaMatch = supabaseById.get(stop.id);
       if (localGeo && Number.isFinite(localGeo.lat) && Number.isFinite(localGeo.lng)) {
-        return { ...stop, lat: localGeo.lat, lng: localGeo.lng };
+        return {
+          ...stop,
+          lat: localGeo.lat,
+          lng: localGeo.lng,
+          verified: localGeo.verified ?? true,
+        };
       }
       if (supaMatch && Number.isFinite(supaMatch.lat) && Number.isFinite(supaMatch.lng)) {
-        return { ...stop, lat: supaMatch.lat, lng: supaMatch.lng };
+        return {
+          ...stop,
+          lat: supaMatch.lat,
+          lng: supaMatch.lng,
+          verified: supaMatch.verified ?? true,
+        };
       }
       return stop;
     });
 
-    const mappedCitizen: TransitStop[] = citizenReports.map((r) => ({
-      id: r.id,
-      name: r.name,
-      locality: r.locality,
-      zone: r.category === "rural_interior" ? "interior" : "ciudad",
-      lat: r.lat,
-      lng: r.lng,
-      categories: [r.category],
-      hasShelter: r.hasShelter,
-      landmarks: r.notes || "Parada relevada por la comunidad",
-      isCitizenReported: !(r.notes?.startsWith("Fuente: IDR 2026") ?? false),
-    }));
-
-    const withSupabase = mergeUniqueStops(
-      baseWithUpdatedCoords,
-      extraSupabaseStops,
-      35
+    // If any stops have been explicitly classified (some verified, some unverified), show ONLY verified real corners
+    const hasVerifiedClassification = baseWithUpdatedCoords.some(
+      (s) => s.verified === false
     );
-    return mergeUniqueStops(withSupabase, mappedCitizen, 35);
-  }, [citizenReports, supabaseStops, geocodedCoords]);
+    return hasVerifiedClassification
+      ? baseWithUpdatedCoords.filter((s) => s.verified === true)
+      : baseWithUpdatedCoords;
+  }, [supabaseStops, geocodedCoords]);
 
   // Filter helper
   const matchesFilter = (cat: TransitCategory) => {
@@ -1134,8 +1159,10 @@ export default function RiveraBusPage() {
               </p>
               <p className="text-[11px] text-slate-300 font-medium truncate">
                 {filteredStops.length}{" "}
-                {lang === "es" ? "paradas" : "paradas"} ·{" "}
-                {selectedLine.firstDeparture}–{selectedLine.lastDeparture}
+                {lang === "es" ? "paradas reales" : "paradas reais"} ·{" "}
+                {selectedLine.firstDeparture}–{selectedLine.lastDeparture} ·{" "}
+                <span className="text-white font-bold">━ Ida</span>{" "}
+                <span className="text-amber-300 font-bold">┄ Vuelta</span>
               </p>
             </div>
           </div>

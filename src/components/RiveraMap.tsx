@@ -204,6 +204,20 @@ function registerBusStopIcons(map: maplibregl.Map): Promise<void> {
         isSelected: true,
       }),
     },
+    {
+      id: "route-arrow-ida",
+      svg: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+        <path d="M7 5 L17 12 L7 19" fill="none" stroke="#0f172a" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.65"/>
+        <path d="M7 5 L17 12 L7 19" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>`,
+    },
+    {
+      id: "route-arrow-vuelta",
+      svg: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+        <path d="M7 5 L17 12 L7 19" fill="none" stroke="#0f172a" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.5"/>
+        <path d="M7 5 L17 12 L7 19" fill="none" stroke="#fef08a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>`,
+    },
   ];
 
   return Promise.all(
@@ -214,7 +228,8 @@ function registerBusStopIcons(map: maplibregl.Map): Promise<void> {
             resolve();
             return;
           }
-          const img = new Image(64, 76);
+          const isArrow = id.startsWith("route-arrow-");
+          const img = new Image(isArrow ? 24 : 64, isArrow ? 24 : 76);
           img.onload = () => {
             try {
               if (!map.hasImage(id)) {
@@ -435,34 +450,39 @@ export function RiveraMap({
         },
       });
 
-      // Outer white casing for high legibility over OSM map
+      // Translucent highlighter-style Ida (solid) & Vuelta (dashed) lines so street names stay 100% readable underneath
       map.addLayer({
-        id: "rivera-routes-casing",
+        id: "rivera-routes-ida",
         type: "line",
         source: "rivera-routes",
-        layout: {
-          "line-join": "round",
-          "line-cap": "round",
-        },
-        paint: {
-          "line-color": "#ffffff",
-          "line-width": ["case", ["get", "highlighted"], 8, 5.5],
-          "line-opacity": 0.9,
-        },
-      });
-
-      map.addLayer({
-        id: "rivera-routes-line",
-        type: "line",
-        source: "rivera-routes",
+        filter: ["==", ["get", "direction"], "ida"],
         layout: {
           "line-join": "round",
           "line-cap": "round",
         },
         paint: {
           "line-color": ["get", "color"],
-          "line-width": ["case", ["get", "highlighted"], 5, 3.2],
-          "line-opacity": ["case", ["get", "highlighted"], 0.98, 0.78],
+          "line-width": ["case", ["get", "highlighted"], 5.2, 4.0],
+          "line-opacity": ["case", ["get", "highlighted"], 0.56, 0.42],
+          "line-offset": -1.5,
+        },
+      });
+
+      map.addLayer({
+        id: "rivera-routes-vuelta",
+        type: "line",
+        source: "rivera-routes",
+        filter: ["==", ["get", "direction"], "vuelta"],
+        layout: {
+          "line-join": "round",
+          "line-cap": "round",
+        },
+        paint: {
+          "line-color": ["get", "color"],
+          "line-width": ["case", ["get", "highlighted"], 4.6, 3.5],
+          "line-opacity": ["case", ["get", "highlighted"], 0.52, 0.38],
+          "line-dasharray": [2.2, 1.8],
+          "line-offset": 1.5,
         },
       });
 
@@ -493,6 +513,40 @@ export function RiveraMap({
 
       void registerBusStopIcons(map).then(() => {
         if (!mapRef.current || map.getLayer("rivera-stops-symbol")) return;
+
+        // Subtle directional chevrons along Ida & Vuelta routes (never obscuring street labels)
+        if (!map.getLayer("rivera-routes-arrows")) {
+          map.addLayer({
+            id: "rivera-routes-arrows",
+            type: "symbol",
+            source: "rivera-routes",
+            minzoom: 12.2,
+            layout: {
+              "symbol-placement": "line",
+              "symbol-spacing": 115,
+              "icon-image": [
+                "case",
+                ["==", ["get", "direction"], "vuelta"],
+                "route-arrow-vuelta",
+                "route-arrow-ida",
+              ],
+              "icon-size": [
+                "interpolate",
+                ["linear"],
+                ["zoom"],
+                12.2,
+                0.55,
+                15,
+                0.8,
+              ],
+              "icon-rotation-alignment": "map",
+              "icon-allow-overlap": false,
+            },
+            paint: {
+              "icon-opacity": 0.85,
+            },
+          });
+        }
 
         map.addLayer({
           id: "rivera-stops-symbol",
@@ -611,20 +665,58 @@ export function RiveraMap({
         | undefined;
       if (!source) return;
 
+      const isSingleLineFocus = routes.length === 1;
+      const routeFeatures: GeoJSON.Feature<GeoJSON.LineString>[] = [];
+
+      for (const route of routes) {
+        const isHighlighted =
+          highlightedRouteId === route.id || isSingleLineFocus;
+
+        if (route.coordinates.length >= 2) {
+          routeFeatures.push({
+            type: "Feature",
+            properties: {
+              id: `${route.id}-ida`,
+              routeId: route.id,
+              direction: "ida",
+              color: route.color,
+              highlighted: isHighlighted,
+            },
+            geometry: {
+              type: "LineString",
+              coordinates: route.coordinates,
+            },
+          });
+        }
+
+        const returnCoords =
+          route.returnCoordinates && route.returnCoordinates.length >= 2
+            ? route.returnCoordinates
+            : isSingleLineFocus && route.coordinates.length >= 2
+            ? [...route.coordinates].reverse()
+            : null;
+
+        if (returnCoords) {
+          routeFeatures.push({
+            type: "Feature",
+            properties: {
+              id: `${route.id}-vuelta`,
+              routeId: route.id,
+              direction: "vuelta",
+              color: route.color,
+              highlighted: isHighlighted,
+            },
+            geometry: {
+              type: "LineString",
+              coordinates: returnCoords,
+            },
+          });
+        }
+      }
+
       source.setData({
         type: "FeatureCollection",
-        features: routes.map((route) => ({
-          type: "Feature",
-          properties: {
-            id: route.id,
-            color: route.color,
-            highlighted: highlightedRouteId === route.id,
-          },
-          geometry: {
-            type: "LineString",
-            coordinates: route.coordinates,
-          },
-        })),
+        features: routeFeatures,
       });
     };
 

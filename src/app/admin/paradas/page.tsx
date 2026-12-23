@@ -17,6 +17,7 @@ import {
   getSupabaseClient,
   haversineMeters,
   isSupabaseConfigured,
+  loadGeocodedStopCoords,
   loadLocalStopReports,
   markLocalStopReportsSynced,
   saveGeocodedStopCoords,
@@ -25,6 +26,7 @@ import {
 } from "@/lib/supabase";
 import PinGate from "@/components/PinGate";
 import StopQrModal, { StopQrTarget } from "@/components/StopQrModal";
+import StopLocationPicker from "@/components/StopLocationPicker";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -204,65 +206,9 @@ interface OverpassNodeElement {
 }
 
 /**
- * 3 realistic sample citizen reports from Rivera's interior profundo & urban periphery
- * so the moderation panel is immediately actionable on first load.
+ * Legacy sample reports cleared: RiveraBus now focuses exclusively on Micro Ltda. Rivera.
  */
-const SAMPLE_RIVERA_REPORTS: ModeratedStopReport[] = [
-  {
-    id: "sample-empalme-ruta27",
-    name: "Empalme Ruta 27 y Camino Amarillo",
-    locality: "Paso Ataques / Ruta 27",
-    category: "rural_interior",
-    lat: -31.1124,
-    lng: -55.3489,
-    hasShelter: false,
-    suggestedLines: [
-      "Rivera – Vichadero (Ruta 27)",
-      "Rivera – Moirones (Jota Turismo)",
-    ],
-    notes:
-      "Punto de ascenso muy usado por trabajadores forestales y estudiantes. Sin resguardo; conviene instalar garita y señalización reflectiva.",
-    createdAt: "2026-03-14T10:25:00.000Z",
-    synced: true,
-    origin: "ejemplo",
-    status: "pendiente",
-  },
-  {
-    id: "sample-barrio-bisio",
-    name: "Entrada Barrio Bisio",
-    locality: "Barrio Bisio, Rivera",
-    category: "urbano",
-    lat: -30.92845,
-    lng: -55.5241,
-    hasShelter: true,
-    suggestedLines: ["Línea 3 – Bisio / Centro", "Línea 6 – Santa Isabel"],
-    notes:
-      "Refugio de hormigón en buen estado frente al almacén de la esquina. Vecinos solicitan horario impreso y rebaje de cordón.",
-    createdAt: "2026-03-15T14:10:00.000Z",
-    synced: true,
-    origin: "ejemplo",
-    status: "pendiente",
-  },
-  {
-    id: "sample-escuela-lapuente",
-    name: "Parada Escuela Rural Lapuente",
-    locality: "Lapuente (Interior Profundo)",
-    category: "rural_interior",
-    lat: -31.3852,
-    lng: -55.0214,
-    hasShelter: true,
-    suggestedLines: [
-      "Rivera – Lapuente – Vichadero",
-      "Transporte Escolar Rural",
-    ],
-    notes:
-      "Frente a la Escuela Rural de Lapuente. Techo metálico instalado por comisión de vecinos; parada clave los lunes, miércoles y viernes.",
-    createdAt: "2026-03-12T08:40:00.000Z",
-    synced: true,
-    origin: "ejemplo",
-    status: "aprobada",
-  },
-];
+const SAMPLE_RIVERA_REPORTS: ModeratedStopReport[] = [];
 
 const STATUS_META: Record<
   ModerationStatus,
@@ -943,17 +889,46 @@ export default function AdminParadasPage() {
         return;
       }
 
-      // 1. Save immediately to localStorage so the map updates right away on this device
-      const coordMap: GeocodedCoordMap = {};
+      // 1. Save immediately to localStorage (only exact_corner counts as verified=true)
+      const existingMap = loadGeocodedStopCoords();
+      const coordMap: GeocodedCoordMap = { ...existingMap };
+      const supaPayload: {
+        id: string;
+        lat: number;
+        lng: number;
+        verified: boolean;
+      }[] = [];
+
       for (const item of data.results) {
-        coordMap[item.id] = { lat: item.lat, lng: item.lng };
+        // Preserve any stop previously verified manually by the admin
+        const prev = existingMap[item.id];
+        if (prev?.quality === "manual_verified" && prev.verified) {
+          supaPayload.push({
+            id: item.id,
+            lat: prev.lat,
+            lng: prev.lng,
+            verified: true,
+          });
+          continue;
+        }
+        const isExact = item.quality === "exact_corner";
+        coordMap[item.id] = {
+          lat: item.lat,
+          lng: item.lng,
+          verified: isExact,
+          quality: item.quality,
+        };
+        supaPayload.push({
+          id: item.id,
+          lat: item.lat,
+          lng: item.lng,
+          verified: isExact,
+        });
       }
       saveGeocodedStopCoords(coordMap);
 
-      // 2. Persist in Supabase `public.stops` so all neighbors see exact street corners
-      const supaRes = await batchUpdateStopCoordsInSupabase(
-        data.results.map((r) => ({ id: r.id, lat: r.lat, lng: r.lng }))
-      );
+      // 2. Persist in Supabase `public.stops` so all neighbors see ONLY verified real street corners
+      const supaRes = await batchUpdateStopCoordsInSupabase(supaPayload);
       await refreshHealth();
 
       const stats = data.stats ?? {
@@ -962,12 +937,14 @@ export default function AdminParadasPage() {
         streetMatches: 0,
         snappedToNearestRoad: 0,
       };
+      const pendingManual =
+        stats.total - stats.exactCorners;
 
       const cloudNote = supaRes.error
-        ? ` (guardado local; para guardar en Supabase ejecutá 004_geocode_stops_rpc.sql: ${supaRes.error})`
-        : ` • ${supaRes.updatedCount} guardadas en Supabase para todos los vecinos`;
+        ? ` (guardado local; ejecutá 005_verified_stops_rpc.sql en Supabase: ${supaRes.error})`
+        : ` • ${supaRes.updatedCount} actualizadas en Supabase`;
 
-      const summary = `✓ ${stats.total} paradas ubicadas en calles reales de Rivera (${stats.exactCorners} esquinas exactas, ${stats.streetMatches} sobre su calle, ${stats.snappedToNearestRoad} ajustadas a calle cercana)${cloudNote}.`;
+      const summary = `✓ Modo Solo Datos Reales activado: ${stats.exactCorners} paradas con esquina real exacta visibles en el mapa y ${pendingManual} ocultas como pendientes para ubicar manualmente abajo${cloudNote}.`;
       setImportFeedback({
         type: supaRes.error ? "info" : "success",
         message: summary,
@@ -1387,42 +1364,31 @@ export default function AdminParadasPage() {
           </button>
         </section>
 
-        {/* Featured Card: Importar Paradas Reales: OpenStreetMap + IDR */}
+        {/* Featured Card: Red Exclusiva Micro Ltda. Rivera */}
         <section className="bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950 text-white rounded-2xl border border-slate-800 p-5 sm:p-6 shadow-lg space-y-4">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="space-y-1">
               <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-[11px] font-bold uppercase tracking-wide">
-                <Globe className="w-3.5 h-3.5" />
-                Datos Geográficos Reales • Todo el Departamento
+                <Bus className="w-3.5 h-3.5" />
+                Red Oficial Exclusiva • Micro Ltda. Rivera
               </div>
               <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
-                Importar Paradas Reales: OpenStreetMap + IDR
+                Paradas de Micro Ltda. Rivera ({RIVERA_STOPS.length} paradas • 9 líneas)
               </h2>
               <p className="text-xs sm:text-sm text-slate-300 max-w-2xl">
-                Importá en 1 clic todas las paradas mapeadas en OpenStreetMap
-                (Overpass API) del Departamento de Rivera y el Pack Oficial IDR
-                2026. Las paradas importadas aparecen automáticamente en el mapa
-                principal de RiveraBus sin duplicar por proximidad.
+                RiveraBus muestra únicamente información oficial de Micro Ltda.
+                Rivera. Usá el ubicador automático para confirmar esquinas reales
+                exactas en Supabase y dejá ocultas las pendientes hasta ubicarlas
+                manualmente en el mapa de abajo.
               </p>
             </div>
-
-            {counts.pendiente > 0 && (
-              <button
-                type="button"
-                onClick={handleApproveAllPending}
-                className="self-start md:self-center inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold text-white transition-colors shrink-0"
-              >
-                <CheckCheck className="w-4 h-4 text-emerald-300" />
-                Aprobar pendientes ({counts.pendiente})
-              </button>
-            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={handleGeocodeMicroStops}
-              disabled={geocodingMicro || importingOsm || importingIdr}
+              disabled={geocodingMicro}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-amber-800 disabled:text-amber-200 text-slate-950 text-xs sm:text-sm font-extrabold shadow-md transition-colors"
             >
               {geocodingMicro ? (
@@ -1431,40 +1397,8 @@ export default function AdminParadasPage() {
                 <MapPin className="w-4 h-4" />
               )}
               {geocodingMicro
-                ? "Ubicando 305 paradas en esquinas reales..."
-                : `Ubicar ${RIVERA_STOPS.length} Paradas en Esquinas Reales (Automático)`}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleImportOpenStreetMap}
-              disabled={importingOsm || importingIdr || geocodingMicro}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-emerald-800 disabled:text-emerald-200 text-slate-950 text-xs sm:text-sm font-extrabold shadow-md transition-colors"
-            >
-              {importingOsm ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Globe className="w-4 h-4" />
-              )}
-              {importingOsm
-                ? "Consultando OpenStreetMap Overpass..."
-                : "Importar de OpenStreetMap (Todo Rivera)"}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleImportIdrPack}
-              disabled={importingIdr || importingOsm || geocodingMicro}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:bg-blue-900 disabled:text-blue-200 text-white text-xs sm:text-sm font-extrabold shadow-md transition-colors"
-            >
-              {importingIdr ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Database className="w-4 h-4" />
-              )}
-              {importingIdr
-                ? "Cargando Pack IDR 2026..."
-                : "Cargar Pack Oficial IDR 2026"}
+                ? "Verificando esquinas reales de Micro Ltda..."
+                : `Ubicar ${RIVERA_STOPS.length} Paradas de Micro Ltda. en Esquinas Reales`}
             </button>
 
             <Link
@@ -1491,6 +1425,14 @@ export default function AdminParadasPage() {
             </div>
           )}
         </section>
+
+        {/* Interactive 1-Click Stop Location Editor */}
+        <StopLocationPicker
+          onStopSaved={(msg) => {
+            showToast(msg);
+            void refreshHealth();
+          }}
+        />
 
         {/* Official Stops QR Poster Generator */}
         <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4">

@@ -22,6 +22,7 @@ export interface TransitStop {
   accessibility?: boolean;
   landmarks?: string;
   isCitizenReported?: boolean;
+  verified?: boolean;
 }
 
 export interface RouteStopOffset {
@@ -44,8 +45,10 @@ export interface TransitRoute {
   lastDeparture: string;
   departures: string[];
   defaultTrackingSource: TrackingSource;
-  /** GeoJSON LineString coordinates: [lng, lat] */
+  /** GeoJSON LineString coordinates (Ida): [lng, lat] */
   coordinates: [number, number][];
+  /** Optional GeoJSON LineString coordinates (Vuelta / return path): [lng, lat] */
+  returnCoordinates?: [number, number][];
   stops: RouteStopOffset[];
   notes?: string;
 }

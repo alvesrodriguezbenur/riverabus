@@ -567,23 +567,12 @@ export async function fetchSupabaseStops(): Promise<TransitStop[]> {
   if (!isOnline) return [];
 
   const officialStops: TransitStop[] = [];
-  const citizenImportedStops: TransitStop[] = [];
 
   try {
-    const [stopsRes, reportsRes] = await Promise.all([
-      client
-        .from("stops")
-        .select("id, name, locality, lat, lng, has_shelter, verified")
-        .limit(1000),
-      client
-        .from("citizen_stop_reports")
-        .select(
-          "id, name, locality, category, lat, lng, has_shelter, notes, status, created_at"
-        )
-        .neq("status", "rechazada")
-        .order("created_at", { ascending: false })
-        .limit(1000),
-    ]);
+    const stopsRes = await client
+      .from("stops")
+      .select("id, name, locality, lat, lng, has_shelter, verified")
+      .limit(1000);
 
     if (!stopsRes.error && Array.isArray(stopsRes.data)) {
       for (const row of stopsRes.data) {
@@ -604,57 +593,10 @@ export async function fetchSupabaseStops(): Promise<TransitStop[]> {
           categories: isUrban ? ["urbano"] : ["rural_interior"],
           hasShelter: Boolean(row.has_shelter),
           landmarks: row.verified
-            ? "Parada oficial verificada • Supabase"
-            : "Parada registrada • Supabase",
+            ? "Parada oficial verificada • Micro Ltda."
+            : "Parada registrada • Micro Ltda.",
           isCitizenReported: false,
-        });
-      }
-    }
-
-    if (!reportsRes.error && Array.isArray(reportsRes.data)) {
-      for (const row of reportsRes.data) {
-        const notes = typeof row.notes === "string" ? row.notes.trim() : "";
-        const status = String(row.status ?? "pendiente");
-        const isOsmSource = notes.startsWith("Fuente: OpenStreetMap");
-        const isIdrSource = notes.startsWith("Fuente: IDR 2026");
-
-        if (status !== "aprobada" && !isOsmSource && !isIdrSource) {
-          continue;
-        }
-
-        const lat = Number(row.lat);
-        const lng = Number(row.lng);
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
-
-        const rawCategory = String(row.category ?? "");
-        const category: TransitCategory = VALID_TRANSIT_CATEGORIES.includes(
-          rawCategory as TransitCategory
-        )
-          ? (rawCategory as TransitCategory)
-          : isRiveraUrbanCoords(lat, lng)
-          ? "urbano"
-          : "rural_interior";
-
-        const zone: "ciudad" | "interior" =
-          category === "rural_interior" ? "interior" : "ciudad";
-
-        citizenImportedStops.push({
-          id: `supa-report-${String(row.id)}`,
-          name: String(row.name || "Parada relevada"),
-          locality: String(
-            row.locality || (zone === "ciudad" ? "Ciudad de Rivera" : "Interior de Rivera")
-          ),
-          zone,
-          lat,
-          lng,
-          categories: [category],
-          hasShelter: Boolean(row.has_shelter),
-          landmarks:
-            notes ||
-            (status === "aprobada"
-              ? "Parada aprobada por relevamiento ciudadano"
-              : "Parada importada"),
-          isCitizenReported: !isIdrSource,
+          verified: Boolean(row.verified),
         });
       }
     }
@@ -662,7 +604,7 @@ export async function fetchSupabaseStops(): Promise<TransitStop[]> {
     return [];
   }
 
-  return mergeUniqueStops(officialStops, citizenImportedStops, 35);
+  return officialStops;
 }
 
 export interface BulkImportStopInput {
@@ -819,7 +761,14 @@ function saveBulkToLocalQueue(stops: BulkImportStopInput[]): number {
 
 const GEOCODED_STOPS_STORAGE_KEY = "riverabus_geocoded_stops_v1";
 
-export type GeocodedCoordMap = Record<string, { lat: number; lng: number }>;
+export interface GeocodedCoordEntry {
+  lat: number;
+  lng: number;
+  verified?: boolean;
+  quality?: string;
+}
+
+export type GeocodedCoordMap = Record<string, GeocodedCoordEntry>;
 
 export function loadGeocodedStopCoords(): GeocodedCoordMap {
   if (typeof window === "undefined") return {};
@@ -852,11 +801,11 @@ export interface BatchCoordUpdateResult {
 }
 
 /**
- * Updates `public.stops.geom` in Supabase in batches via the `batch_update_stop_coords` RPC
- * created by `supabase/migrations/004_geocode_stops_rpc.sql`.
+ * Updates `public.stops.geom` and `verified` in Supabase in batches via the `batch_update_stop_coords` RPC
+ * created by `supabase/migrations/005_verified_stops_rpc.sql`.
  */
 export async function batchUpdateStopCoordsInSupabase(
-  updates: { id: string; lat: number; lng: number }[]
+  updates: { id: string; lat: number; lng: number; verified?: boolean }[]
 ): Promise<BatchCoordUpdateResult> {
   if (updates.length === 0) {
     return { updatedCount: 0 };
@@ -887,6 +836,7 @@ export async function batchUpdateStopCoordsInSupabase(
       id: u.id,
       lat: Number(u.lat.toFixed(6)),
       lng: Number(u.lng.toFixed(6)),
+      verified: u.verified ?? true,
     }));
 
     try {
