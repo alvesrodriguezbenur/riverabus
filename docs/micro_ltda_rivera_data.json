@@ -1,0 +1,2873 @@
+{
+  "operator": "Micro Ltda. Rivera",
+  "total_stops": 305,
+  "stops_per_line": {
+    "1": 43,
+    "2": 58,
+    "3": 64,
+    "5": 52,
+    "6": 32,
+    "8": 69,
+    "9": 58,
+    "13": 43,
+    "26": 48
+  },
+  "schedules_by_line": {
+    "1": [
+      "00:00",
+      "06:30",
+      "07:00",
+      "07:30",
+      "08:00",
+      "08:30",
+      "09:00",
+      "09:30",
+      "10:00",
+      "10:30",
+      "11:00",
+      "11:30",
+      "12:00",
+      "12:30",
+      "13:00",
+      "13:30",
+      "14:00",
+      "14:30",
+      "15:00",
+      "15:30",
+      "16:00",
+      "16:30",
+      "17:00",
+      "17:30",
+      "18:00",
+      "18:30",
+      "19:00",
+      "19:30",
+      "20:00",
+      "20:30",
+      "21:00",
+      "21:30",
+      "22:00",
+      "22:30",
+      "23:00",
+      "23:30"
+    ],
+    "2": [
+      "06:30",
+      "07:00",
+      "07:30",
+      "08:00",
+      "08:30",
+      "09:00",
+      "09:30",
+      "10:00",
+      "10:30",
+      "11:00",
+      "11:30",
+      "12:00",
+      "12:30",
+      "13:00",
+      "13:30",
+      "14:00",
+      "14:30",
+      "15:00",
+      "15:30",
+      "16:00",
+      "16:30",
+      "17:00",
+      "17:30",
+      "18:00",
+      "18:30",
+      "19:00",
+      "19:30",
+      "20:00",
+      "20:30",
+      "21:00",
+      "21:30",
+      "22:00",
+      "22:30"
+    ],
+    "3": [
+      "00:00",
+      "00:30",
+      "06:30",
+      "07:00",
+      "07:30",
+      "08:00",
+      "08:30",
+      "09:00",
+      "09:30",
+      "10:00",
+      "10:30",
+      "11:00",
+      "11:30",
+      "12:00",
+      "12:30",
+      "13:00",
+      "13:30",
+      "14:00",
+      "14:30",
+      "15:00",
+      "15:30",
+      "16:00",
+      "16:30",
+      "17:00",
+      "17:30",
+      "18:00",
+      "18:30",
+      "19:00",
+      "19:30",
+      "20:00",
+      "20:30",
+      "21:00",
+      "21:30",
+      "22:00",
+      "22:30",
+      "23:00",
+      "23:30"
+    ],
+    "5": [
+      "00:00",
+      "06:30",
+      "07:00",
+      "07:30",
+      "08:00",
+      "08:30",
+      "09:00",
+      "09:30",
+      "10:00",
+      "10:30",
+      "11:00",
+      "11:30",
+      "12:00",
+      "12:30",
+      "13:00",
+      "13:30",
+      "14:00",
+      "14:30",
+      "15:00",
+      "15:30",
+      "16:00",
+      "16:30",
+      "17:00",
+      "17:30",
+      "18:00",
+      "18:30",
+      "19:00",
+      "19:30",
+      "20:00",
+      "20:30",
+      "21:00",
+      "21:30",
+      "22:00",
+      "22:30",
+      "23:00",
+      "23:30"
+    ],
+    "6": [
+      "06:00",
+      "06:20",
+      "06:40",
+      "07:00",
+      "07:20",
+      "07:40",
+      "08:00",
+      "08:20",
+      "08:40",
+      "09:00",
+      "09:20",
+      "09:40",
+      "10:00",
+      "10:20",
+      "10:40",
+      "11:00",
+      "11:20",
+      "11:40",
+      "12:00",
+      "12:20",
+      "12:40",
+      "13:00",
+      "13:20",
+      "13:40",
+      "14:00",
+      "14:20",
+      "14:40",
+      "15:00",
+      "15:20",
+      "15:40",
+      "16:00",
+      "16:20",
+      "16:40",
+      "17:00",
+      "17:20",
+      "17:40",
+      "18:00",
+      "18:20",
+      "18:40",
+      "19:00",
+      "19:20",
+      "19:40",
+      "20:00",
+      "20:20",
+      "20:40",
+      "21:00",
+      "21:20",
+      "21:40",
+      "22:00"
+    ],
+    "13": [
+      "06:30",
+      "07:00",
+      "07:30",
+      "08:00",
+      "08:30",
+      "09:00",
+      "09:30",
+      "10:00",
+      "10:30",
+      "11:00",
+      "11:30",
+      "12:00",
+      "12:30",
+      "13:00",
+      "13:30",
+      "14:00",
+      "14:30",
+      "15:00",
+      "15:30",
+      "16:00",
+      "16:30",
+      "17:00",
+      "17:30",
+      "18:00",
+      "18:30",
+      "19:00",
+      "19:30",
+      "20:00",
+      "20:10",
+      "20:30",
+      "20:40",
+      "21:00",
+      "21:30",
+      "22:00"
+    ],
+    "26": [
+      "06:00",
+      "06:40",
+      "07:30",
+      "13:00",
+      "13:30",
+      "13:40",
+      "14:10",
+      "14:30",
+      "15:10",
+      "16:00",
+      "19:30",
+      "20:10",
+      "20:40"
+    ]
+  },
+  "stops": [
+    {
+      "id": "a-lussich-c-m-damborearena-r9325",
+      "code": "R9325",
+      "name": "A. Lussich - C. M. Damborearena",
+      "lines": [
+        "13"
+      ]
+    },
+    {
+      "id": "a-saravia-g-perez-r9146",
+      "code": "R9146",
+      "name": "A. Saravia - G. Pérez",
+      "lines": [
+        "3",
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "a-saravia-i-nunez-r9156",
+      "code": "R9156",
+      "name": "A. Saravia - I. Nuñez",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "a-saravia-i-nunez-r9157",
+      "code": "R9157",
+      "name": "A. Saravia - I. Núñez",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "a-saravia-j-arteaga-r9110",
+      "code": "R9110",
+      "name": "A. Saravia - J. Arteaga",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "a-saravia-j-arteaga-r9113",
+      "code": "R9113",
+      "name": "A. Saravia - J. Arteaga",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "a-saravia-j-leguizamon-r9130",
+      "code": "R9130",
+      "name": "A. Saravia - J. Leguizamon",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "a-saravia-j-leguizamon-r9135",
+      "code": "R9135",
+      "name": "A. Saravia - J. Leguizamon",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "a-saravia-l-romero-r9141",
+      "code": "R9141",
+      "name": "A. Saravia - L. Romero",
+      "lines": [
+        "3",
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "a-saravia-r-araujo-r9163",
+      "code": "R9163",
+      "name": "A. Saravia - R. Araújo",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "a-saravia-r-e-tal-r9149",
+      "code": "R9149",
+      "name": "A. Saravia - R. E. Tal",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "a-saravia-r-e-tal-r9154",
+      "code": "R9154",
+      "name": "A. Saravia - R. E. Tal",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "a-saravia-rondeau-r9084",
+      "code": "R9084",
+      "name": "A. Saravia - Rondeau",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "a-saravia-rondeau-r9085",
+      "code": "R9085",
+      "name": "A. Saravia - Rondeau",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "a-saravia-s-blanco-r9034",
+      "code": "R9034",
+      "name": "A. Saravia - S. Blanco",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "a-saravia-s-nievas-r9160",
+      "code": "R9160",
+      "name": "A. Saravia - S. Nievas",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "a-saravia-s-velloso-r9089",
+      "code": "R9089",
+      "name": "A. Saravia - S. Velloso",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "a-saravia-s-velloso-r9090",
+      "code": "R9090",
+      "name": "A. Saravia - S. Velloso",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "a-saravia-v-benavidez-r9046",
+      "code": "R9046",
+      "name": "A. Saravia - V. Benavídez",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "a-saravia-v-benavidez-r9047",
+      "code": "R9047",
+      "name": "A. Saravia - V. Benavídez",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "a-saravia-s-blanco-r9035",
+      "code": "R9035",
+      "name": "A.Saravia - S. Blanco",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "abasto-r9005",
+      "code": "R9005",
+      "name": "Abasto",
+      "lines": [
+        "2",
+        "3"
+      ]
+    },
+    {
+      "id": "abasto-r9006",
+      "code": "R9006",
+      "name": "Abasto",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "agraciada-brasil-r9227",
+      "code": "R9227",
+      "name": "Agraciada - Brasil",
+      "lines": [
+        "1",
+        "3",
+        "5",
+        "13",
+        "26"
+      ]
+    },
+    {
+      "id": "agraciada-f-a-de-figueroa-r9191",
+      "code": "R9191",
+      "name": "Agraciada - F. A. de Figueroa",
+      "lines": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "6",
+        "8",
+        "9",
+        "13",
+        "26"
+      ]
+    },
+    {
+      "id": "agraciada-j-e-rodo-r9215",
+      "code": "R9215",
+      "name": "Agraciada - J. E. Rodó",
+      "lines": [
+        "1",
+        "3",
+        "5",
+        "8",
+        "9",
+        "13",
+        "26"
+      ]
+    },
+    {
+      "id": "altivo-esteves-bonilla-r9249",
+      "code": "R9249",
+      "name": "Altivo Estéves - Bonilla",
+      "lines": [
+        "6"
+      ]
+    },
+    {
+      "id": "altivo-esteves-e-pachiarotti-r9271",
+      "code": "R9271",
+      "name": "Altivo Estéves - E. Pachiarotti",
+      "lines": [
+        "6"
+      ]
+    },
+    {
+      "id": "altivo-esteves-f-cotteins-r9235",
+      "code": "R9235",
+      "name": "Altivo Estéves - F. Cotteins",
+      "lines": [
+        "6"
+      ]
+    },
+    {
+      "id": "alrivo-esteves-s-queirolo-r9228",
+      "code": "R9228",
+      "name": "Altivo Esteves - S. Queirolo",
+      "lines": [
+        "6"
+      ]
+    },
+    {
+      "id": "altivo-esteves-z-michelini-r9294",
+      "code": "R9294",
+      "name": "Altivo Esteves - Zelmar Michelini",
+      "lines": [
+        "6"
+      ]
+    },
+    {
+      "id": "apadir-r9008",
+      "code": "R9008",
+      "name": "Apadir",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "apadir-r9009",
+      "code": "R9009",
+      "name": "Apadir",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "atilio-paiva-f-a-de-figueroa-r9208",
+      "code": "R9208",
+      "name": "Atilio Paiva - F. A. de Figueroa",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "atilio-paiva-j-e-rodo-r9232",
+      "code": "R9232",
+      "name": "Atilio Paiva - J. E. Rodó",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "atilio-paiva-monsenor-vera-r9222",
+      "code": "R9222",
+      "name": "Atilio Paiva - Monseñor Vera",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "atilio-paiva-p-harris-r9197",
+      "code": "R9197",
+      "name": "Atilio Paiva - P. Harris",
+      "lines": [
+        "5",
+        "26"
+      ]
+    },
+    {
+      "id": "parada-r26-r26",
+      "code": "R26",
+      "name": "Atilio Paiva Olivera y Francisco Acuña de Figueroa",
+      "lines": [
+        "26"
+      ]
+    },
+    {
+      "id": "parada-r283-r283",
+      "code": "R283",
+      "name": "Avenida Ceibal",
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "parada-r296-r296",
+      "code": "R296",
+      "name": "Avenida Ceibal",
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "av-italia-a-nunez-r9314",
+      "code": "R9314",
+      "name": "Avenida Italia - A. Núñez",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "av-italia-a-nunez-r9315",
+      "code": "R9315",
+      "name": "Avenida Italia - A. Núñez",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "av-italia-bacacay-r9317",
+      "code": "R9317",
+      "name": "Avenida Italia - Bacacay",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "av-italia-bacacay-r9318",
+      "code": "R9318",
+      "name": "Avenida Italia - Bacacay",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "av-italia-e-mendoca-r9326",
+      "code": "R9326",
+      "name": "Avenida Italia - E. Mendoça",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "av-italia-e-regules-r9301",
+      "code": "R9301",
+      "name": "Avenida Italia - E. Regules",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "av-italia-e-regules-r9302",
+      "code": "R9302",
+      "name": "Avenida Italia - E. Regules",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "av-italia-j-cairello-r9310",
+      "code": "R9310",
+      "name": "Avenida Italia - J. Cairello",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "av-italia-j-cairello-r9311",
+      "code": "R9311",
+      "name": "Avenida Italia - J. Cairello",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "av-italia-l-m-techera-r9328",
+      "code": "R9328",
+      "name": "Avenida Italia - L. M. Techera",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "av-italia-o-riera-r9293",
+      "code": "R9293",
+      "name": "Avenida Italia - O. Riera",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "av-italia-polocastro-r9319",
+      "code": "R9319",
+      "name": "Avenida Italia - Polocastro",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "av-italia-pte-viera-r9260",
+      "code": "R9260",
+      "name": "Avenida Italia - Presidente Viera",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "av-italia-s-sierra-r9333",
+      "code": "R9333",
+      "name": "Avenida Italia - S. Sierra",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "av-italia-s-sierra-r9334",
+      "code": "R9334",
+      "name": "Avenida Italia - S. Sierra",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "av-italia-sotelo-r9298",
+      "code": "R9298",
+      "name": "Avenida Italia - Sotelo",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "av-italia-sotelo-r9300",
+      "code": "R9300",
+      "name": "Avenida Italia - Sotelo",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "av-italia-vaz-ferreira-r9306",
+      "code": "R9306",
+      "name": "Avenida Italia - Vaz Ferreira",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "av-italia-vaz-ferreira-r9307",
+      "code": "R9307",
+      "name": "Avenida Italia - Vaz Ferreira",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "av-italia-vidal-r9323",
+      "code": "R9323",
+      "name": "Avenida Italia - Vidal",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "av-italia-polocastro-j-vidal-r9320",
+      "code": "R9320",
+      "name": "Avenida Italia Polocastro / J. Vidal",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "b-freitas-e-pachiarotti-r9313",
+      "code": "R9313",
+      "name": "B.Freitas - E. Pachiarotti",
+      "lines": [
+        "6"
+      ]
+    },
+    {
+      "id": "punto-barrio",
+      "code": "BARRIO",
+      "name": "Barrio",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "biblioteca-r9205",
+      "code": "R9205",
+      "name": "Biblioteca",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "brasil-19-de-junio-r9266",
+      "code": "R9266",
+      "name": "Brasil - 19 de junio",
+      "lines": [
+        "6"
+      ]
+    },
+    {
+      "id": "brasil-a-carambula-r9287",
+      "code": "R9287",
+      "name": "Brasil - A. Carámbula",
+      "lines": [
+        "6"
+      ]
+    },
+    {
+      "id": "brasil-cuaro-r9162",
+      "code": "R9162",
+      "name": "Brasil - Cuaró",
+      "lines": [
+        "3",
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "brasil-d-f-crespo-r9251",
+      "code": "R9251",
+      "name": "Brasil - D. F. Crespo",
+      "lines": [
+        "6"
+      ]
+    },
+    {
+      "id": "brasil-las-piedras-r9258",
+      "code": "R9258",
+      "name": "Brasil - Las Piedras",
+      "lines": [
+        "6"
+      ]
+    },
+    {
+      "id": "c-de-los-santos-d-oribe-r9073",
+      "code": "R9073",
+      "name": "C. de los Santos - D. Oribe",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "c-de-los-santos-d-oribe-r9074",
+      "code": "R9074",
+      "name": "C. de los Santos - D. Oribe",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "c-m-damborearena-a-bisio-r9324",
+      "code": "R9324",
+      "name": "C. M. Damborearena - A. Bisio",
+      "lines": [
+        "13"
+      ]
+    },
+    {
+      "id": "caif-la-pedrera-r9365",
+      "code": "R9365",
+      "name": "CAIF La Pedrera",
+      "lines": [
+        "13"
+      ]
+    },
+    {
+      "id": "cam-arroyo-sauzal-m-barreiro-r9360",
+      "code": "R9360",
+      "name": "Camino Arroyo Sauzal - M. Barreiro",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "casa-de-la-cultura-r9259",
+      "code": "R9259",
+      "name": "Casa de la Cultura",
+      "lines": [
+        "1",
+        "13",
+        "26"
+      ]
+    },
+    {
+      "id": "ceballos-dr-g-anolles-r9193",
+      "code": "R9193",
+      "name": "Ceballos - Doctor G. Anollés",
+      "lines": [
+        "1",
+        "2",
+        "5",
+        "26"
+      ]
+    },
+    {
+      "id": "ceballos-sarandi-r9181",
+      "code": "R9181",
+      "name": "Ceballos - Sarandí",
+      "lines": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "6",
+        "8",
+        "9",
+        "26"
+      ]
+    },
+    {
+      "id": "ceibal-anacahuita-r9278",
+      "code": "R9278",
+      "name": "Ceibal - Anacahuita",
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "ceibal-arrayan-r9281",
+      "code": "R9281",
+      "name": "Ceibal - Arrayán",
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "ceibal-f-munoz-r9304",
+      "code": "R9304",
+      "name": "Ceibal - F. Muñoz",
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "ceibal-f-munoz-r9305",
+      "code": "R9305",
+      "name": "Ceibal - F. Muñoz",
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "ceibal-molles-r9263",
+      "code": "R9263",
+      "name": "Ceibal - Molles",
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "ceibal-piedra-furada-r9218",
+      "code": "R9218",
+      "name": "Ceibal - Piedra Furada",
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "ceibal-quebracho-r9243",
+      "code": "R9243",
+      "name": "Ceibal - Quebracho",
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "ceibal-quebracho-r9247",
+      "code": "R9247",
+      "name": "Ceibal - Quebracho",
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "punto-centro",
+      "code": "CENTRO",
+      "name": "Centro",
+      "lines": [
+        "1",
+        "2",
+        "3",
+        "6",
+        "13",
+        "26"
+      ]
+    },
+    {
+      "id": "cerro-marconi-r9238",
+      "code": "R9238",
+      "name": "Cerro Marconi",
+      "lines": [
+        "5",
+        "26"
+      ]
+    },
+    {
+      "id": "club-cunapiru-r9145",
+      "code": "R9145",
+      "name": "Club Cuñapirú",
+      "lines": [
+        "3",
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "club-lavalleja-r9231",
+      "code": "R9231",
+      "name": "Club Lavalleja",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "club-union-boulevard-r9272",
+      "code": "R9272",
+      "name": "Club Unión Boulevard",
+      "lines": [
+        "6"
+      ]
+    },
+    {
+      "id": "comeri-r9164",
+      "code": "R9164",
+      "name": "Comeri",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "cnel-n-escobar-a-lavin-r9340",
+      "code": "R9340",
+      "name": "Coronel N. Escobar - A. Lavin",
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "corralon-departamental-r9280",
+      "code": "R9280",
+      "name": "Corralón Departamental",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "cuaro-a-ortega-r9187",
+      "code": "R9187",
+      "name": "Cuaró - A. Ortega",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "cuaro-brasil-r9165",
+      "code": "R9165",
+      "name": "Cuaró - Brasil",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "cuaro-c-reyles-r9175",
+      "code": "R9175",
+      "name": "Cuaró - C. Reyles",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "curva-de-la-ese-r9065",
+      "code": "R9065",
+      "name": "Curva de la eSe",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "curva-de-la-ese-r9068",
+      "code": "R9068",
+      "name": "Curva de la eSe",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "curva-lagunon-r9059",
+      "code": "R9059",
+      "name": "Curva Lagunón",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "d-f-crespo-f-a-figueroa-r9220",
+      "code": "R9220",
+      "name": "D. F. Crespo - F. A. Figueroa",
+      "lines": [
+        "5",
+        "26"
+      ]
+    },
+    {
+      "id": "parada-r245-r245",
+      "code": "R245",
+      "name": "Doctor Miguel Aguerre Aristegui y José Enrique Rodó",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "parada-r144-r144",
+      "code": "R144",
+      "name": "Doctora Mirta Garat y Doctor Raul Parodi",
+      "lines": [
+        "13"
+      ]
+    },
+    {
+      "id": "parada-r75-r75",
+      "code": "R75",
+      "name": "Don Pedro de Ceballos y Avenida Ituzaingó",
+      "lines": [
+        "13"
+      ]
+    },
+    {
+      "id": "e-sosa-a-lussich-r9331",
+      "code": "R9331",
+      "name": "E. Sosa - A. Lussich",
+      "lines": [
+        "13"
+      ]
+    },
+    {
+      "id": "e-sosa-d-arena-r9330",
+      "code": "R9330",
+      "name": "E. Sosa - D. Arena",
+      "lines": [
+        "13"
+      ]
+    },
+    {
+      "id": "parada-r410-r410",
+      "code": "R410",
+      "name": "Ernesto P. Sosa y Manuel Oribe",
+      "lines": [
+        "26"
+      ]
+    },
+    {
+      "id": "escuela-45-r9080",
+      "code": "R9080",
+      "name": "Escuela 45",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "escuela-n-64-r9299",
+      "code": "R9299",
+      "name": "Escuela N.º 64",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "escuela-n-111-r9124",
+      "code": "R9124",
+      "name": "Escuela N.º 111",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "escuela-n-111-r9125",
+      "code": "R9125",
+      "name": "Escuela N.º 111",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "escuela-n-9-r9245",
+      "code": "R9245",
+      "name": "Escuela N° 9",
+      "lines": [
+        "6"
+      ]
+    },
+    {
+      "id": "escuela-n-45-r9078",
+      "code": "R9078",
+      "name": "Escuela N° 45",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "escuela-n-54-r9308",
+      "code": "R9308",
+      "name": "Escuela N° 54",
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "escuela-n-64-r9295",
+      "code": "R9295",
+      "name": "Escuela N° 64",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "escuela-n-132-r9221",
+      "code": "R9221",
+      "name": "Escuela N° 132",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "escuela-n-149-r9381",
+      "code": "R9381",
+      "name": "Escuela N° 149",
+      "lines": [
+        "13"
+      ]
+    },
+    {
+      "id": "escuela-n-44-r9312",
+      "code": "R9312",
+      "name": "Escuela Nº 44",
+      "lines": [
+        "1",
+        "13",
+        "26"
+      ]
+    },
+    {
+      "id": "escuela-n-94-r9371",
+      "code": "R9371",
+      "name": "Escuela Nº 94",
+      "lines": [
+        "13",
+        "26"
+      ]
+    },
+    {
+      "id": "escuela-n-37-r9003",
+      "code": "R9003",
+      "name": "Escuela Nº37",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "escuela-n-37-r9004",
+      "code": "R9004",
+      "name": "Escuela Nº37",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "punto-estiba",
+      "code": "ESTIBA",
+      "name": "Estiba",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "f-romero-a-perdomo-r9143",
+      "code": "R9143",
+      "name": "F. Romero - A. Perdomo",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "f-romero-h-de-barros-r9144",
+      "code": "R9144",
+      "name": "F. Romero - H. de Barros",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "f-romero-j-rosas-r9133",
+      "code": "R9133",
+      "name": "F. Romero - J. Rosas",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "f-romero-l-cavia-r9109",
+      "code": "R9109",
+      "name": "F. Romero - L. Cavia",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "f-romero-l-cavia-r9111",
+      "code": "R9111",
+      "name": "F. Romero - L. Cavia",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "f-romero-m-luz-r9169",
+      "code": "R9169",
+      "name": "F. Romero - M. Luz",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "f-romero-m-martinez-r9128",
+      "code": "R9128",
+      "name": "F. Romero - M. Martínez",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "f-romero-s-nievas-r9121",
+      "code": "R9121",
+      "name": "F. Romero - S. Nievas",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "f-romero-s-nievas-r9122",
+      "code": "R9122",
+      "name": "F. Romero - S. Nievas",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "f-sanchez-agraciada-r9225",
+      "code": "R9225",
+      "name": "F. Sánchez - Agraciada",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "f-sanchez-j-m-damborearena-r9161",
+      "code": "R9161",
+      "name": "F. Sánchez - J.M. Damborearena",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "f-sanchez-l-b-berres-r9170",
+      "code": "R9170",
+      "name": "F. Sánchez - L. B. Berres",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "f-sanchez-o-d-gestido-r9189",
+      "code": "R9189",
+      "name": "F. Sánchez - O.D. Gestido",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "f-sanchez-p-quesada-r9206",
+      "code": "R9206",
+      "name": "F. Sánchez - P. Quesada",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "f-sanchez-v-piriz-r9183",
+      "code": "R9183",
+      "name": "F. Sánchez - V. Píriz",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "f-serralta-ecobar-r9336",
+      "code": "R9336",
+      "name": "F. Serralta - Escobar",
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "f-serralta-g-dutra-r9366",
+      "code": "R9366",
+      "name": "F. Serralta - G. Dutra",
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "f-serralta-g-dutra-r9367",
+      "code": "R9367",
+      "name": "F. Serralta - G. Dutra",
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "f-serralta-j-lupi-r9353",
+      "code": "R9353",
+      "name": "F. Serralta - J. Lupi",
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "f-serralta-j-lupi-r9355",
+      "code": "R9355",
+      "name": "F. Serralta - J. Lupi",
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "f-serralta-j-torres-r9361",
+      "code": "R9361",
+      "name": "F. Serralta - J. Torres",
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "f-serralta-m-garragorry-r9348",
+      "code": "R9348",
+      "name": "F. Serralta - M. Garragorry",
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "f-serralta-n-suarez-r9358",
+      "code": "R9358",
+      "name": "F. Serralta - N. Suárez",
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "f-serralta-r-quepfert-r9338",
+      "code": "R9338",
+      "name": "F. Serralta - R. Quepfert",
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "f-serralta-r-seinswels-r9375",
+      "code": "R9375",
+      "name": "F. Serralta - R. Seinswels",
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "f-serralta-s-queirolo-r9352",
+      "code": "R9352",
+      "name": "F. Serralta - S. Queirolo",
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "g-machado-carlos-gamba-r9378",
+      "code": "R9378",
+      "name": "G. Machado - Carlos Gamba",
+      "lines": [
+        "26"
+      ]
+    },
+    {
+      "id": "g-machado-ramon-ocano-r9350",
+      "code": "R9350",
+      "name": "G. Machado - Ramón Ocaño",
+      "lines": [
+        "1",
+        "13"
+      ]
+    },
+    {
+      "id": "g-machado-rotonda-r9359",
+      "code": "R9359",
+      "name": "G. Machado - Rotonda",
+      "lines": [
+        "13",
+        "26"
+      ]
+    },
+    {
+      "id": "g-machado-t-ramis-r9376",
+      "code": "R9376",
+      "name": "G. Machado - T. Ramis",
+      "lines": [
+        "13",
+        "26"
+      ]
+    },
+    {
+      "id": "gral-artigas-dr-ugon-r9184",
+      "code": "R9184",
+      "name": "General Artigas - Doctor Ugón",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "gral-artigas-pedro-irigoyen-r9276",
+      "code": "R9276",
+      "name": "General Artigas - Pedro Irigoyen",
+      "lines": [
+        "6"
+      ]
+    },
+    {
+      "id": "giro-yapeyu-r9016",
+      "code": "R9016",
+      "name": "Giró - Yapeyú",
+      "lines": [
+        "2",
+        "3"
+      ]
+    },
+    {
+      "id": "instrucciones-del-ano-xiii-g-machado-r9344",
+      "code": "R9344",
+      "name": "Instrucciones del Año XIII - G. Machado",
+      "lines": [
+        "1",
+        "13",
+        "26"
+      ]
+    },
+    {
+      "id": "ituzaingo-f-a-de-figueroa-r9196",
+      "code": "R9196",
+      "name": "Ituzaingó - F. A. de Figueroa",
+      "lines": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "6",
+        "8",
+        "9",
+        "26"
+      ]
+    },
+    {
+      "id": "ituzaingo-f-sanchez-r9230",
+      "code": "R9230",
+      "name": "Ituzaingó - F. Sánchez",
+      "lines": [
+        "1",
+        "3",
+        "5",
+        "6",
+        "8",
+        "9",
+        "13"
+      ]
+    },
+    {
+      "id": "ituzaingo-gral-j-a-lavalleja-r9239",
+      "code": "R9239",
+      "name": "Ituzaingó - General J. A. Lavalleja",
+      "lines": [
+        "1",
+        "3",
+        "5",
+        "6",
+        "8",
+        "9",
+        "13",
+        "26"
+      ]
+    },
+    {
+      "id": "ituzaingo-monsenor-vera-r9212",
+      "code": "R9212",
+      "name": "Ituzaingó - Monseñor Vera",
+      "lines": [
+        "1",
+        "2",
+        "3",
+        "5",
+        "6",
+        "8",
+        "9",
+        "13",
+        "26"
+      ]
+    },
+    {
+      "id": "ituzaingo-pte-viera-r9262",
+      "code": "R9262",
+      "name": "Ituzaingó - Presidente Viera",
+      "lines": [
+        "1",
+        "3",
+        "5",
+        "6",
+        "8",
+        "9",
+        "13",
+        "26"
+      ]
+    },
+    {
+      "id": "j-b-y-ordodez-d-lamas-r9267",
+      "code": "R9267",
+      "name": "J. B. y Ordóñez - D. Lamas",
+      "lines": [
+        "6"
+      ]
+    },
+    {
+      "id": "j-b-y-ordonez-gral-j-a-lavalleja-r9257",
+      "code": "R9257",
+      "name": "J. B. y Ordóñez - General J. A. Lavalleja",
+      "lines": [
+        "6"
+      ]
+    },
+    {
+      "id": "j-de-oriol-paysandu-r9134",
+      "code": "R9134",
+      "name": "J. de Oriol - Paysandú",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "j-e-rodo-j-de-ibarbourou-r9153",
+      "code": "R9153",
+      "name": "J. E. Rodó - J. de Ibarbourou",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "j-e-rodo-j-de-oriol-r9177",
+      "code": "R9177",
+      "name": "J. E. Rodó - J. de Oriol",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "j-e-rodo-m-aristegui-r9127",
+      "code": "R9127",
+      "name": "J. E. Rodó - M. Aristegui",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "j-escobar-a-l-fernandez-r9339",
+      "code": "R9339",
+      "name": "J. Escobar - A. L. Fernández",
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "j-escobar-e-compte-r9345",
+      "code": "R9345",
+      "name": "J. Escobar - E. Compte",
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "j-escobar-tupambae-r9347",
+      "code": "R9347",
+      "name": "J. Escobar - Tupambae",
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "j-sosa-c-m-damboriarena-r9321",
+      "code": "R9321",
+      "name": "J. Sosa - C. M. Damboriarena",
+      "lines": [
+        "1",
+        "13",
+        "26"
+      ]
+    },
+    {
+      "id": "j-sosa-e-p-sosa-r9327",
+      "code": "R9327",
+      "name": "J. Sosa - E. P. Sosa",
+      "lines": [
+        "1",
+        "13"
+      ]
+    },
+    {
+      "id": "j-e-rodo-cuaro-r9139",
+      "code": "R9139",
+      "name": "J.E. Rodó - Cuaró",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "j-e-rodo-leandro-gomez-r9185",
+      "code": "R9185",
+      "name": "J.E. Rodó - Leandro Gómez",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "j-e-rodo-uruguay-r9210",
+      "code": "R9210",
+      "name": "J.E. Rodó - Uruguay",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "l-a-de-herrera-misiones-r9303",
+      "code": "R9303",
+      "name": "L. A. de Herrera - Misiones",
+      "lines": [
+        "1",
+        "13"
+      ]
+    },
+    {
+      "id": "l-a-de-herrera-pdte-viera-r9292",
+      "code": "R9292",
+      "name": "L. A. de Herrera - Presidente Viera",
+      "lines": [
+        "1",
+        "13",
+        "26"
+      ]
+    },
+    {
+      "id": "l-a-de-herrera-w-rodriguez-r9316",
+      "code": "R9316",
+      "name": "L. A. de Herrera - W. Rodríguez",
+      "lines": [
+        "1",
+        "13"
+      ]
+    },
+    {
+      "id": "l-romero-a-saravia-r9140",
+      "code": "R9140",
+      "name": "L. Romero - A. Saravia",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "l-segui-t-de-medeiros-r9372",
+      "code": "R9372",
+      "name": "L. Seguí - T. de Medeiros",
+      "lines": [
+        "13"
+      ]
+    },
+    {
+      "id": "l-a-de-herrera-25-de-agosto-r9296",
+      "code": "R9296",
+      "name": "L.A. de Herrera - 25 de Agosto",
+      "lines": [
+        "1",
+        "13",
+        "26"
+      ]
+    },
+    {
+      "id": "la-virgencita-r9380",
+      "code": "R9380",
+      "name": "La Virgencita",
+      "lines": [
+        "13"
+      ]
+    },
+    {
+      "id": "punto-lagos",
+      "code": "LAGOS",
+      "name": "Lagos",
+      "lines": [
+        "26"
+      ]
+    },
+    {
+      "id": "punto-lagunon",
+      "code": "LAGUNON",
+      "name": "Lagunón",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "leandro-gomez-f-carambula-r9167",
+      "code": "R9167",
+      "name": "Leandro Gómez - F. Carámbula",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "libano-yamandu-r9226",
+      "code": "R9226",
+      "name": "Líbano - Yamandú",
+      "lines": [
+        "6"
+      ]
+    },
+    {
+      "id": "liceo-1-r9195",
+      "code": "R9195",
+      "name": "Liceo 1",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "liceo-dra-c-pomoli-r9200",
+      "code": "R9200",
+      "name": "Liceo Doctora C. Pomoli",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "liceo-n-2-r9155",
+      "code": "R9155",
+      "name": "Liceo N° 2",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "liceo-n-6-r9216",
+      "code": "R9216",
+      "name": "Liceo Nº6",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "m-aristegui-brasil-r9147",
+      "code": "R9147",
+      "name": "M. Aristegui - Brasil",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "m-barreiro-a-lapido-r9349",
+      "code": "R9349",
+      "name": "M. Barreiro - A. Lapído",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "m-barreiro-c-anaya-r9351",
+      "code": "R9351",
+      "name": "M. Barreiro - C. Anaya",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "m-barreiro-gral-lavalle-r9354",
+      "code": "R9354",
+      "name": "M. Barreiro - General Lavalle",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "m-barreiro-gral-lavalle-r9356",
+      "code": "R9356",
+      "name": "M. Barreiro - General Lavalle",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "m-barreiro-j-j-vasquez-r9341",
+      "code": "R9341",
+      "name": "M. Barreiro - J.J. Vásquez",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "m-barreiro-j-j-vazquez-r9343",
+      "code": "R9343",
+      "name": "M. Barreiro - J.J. Vazquez",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "m-cuenca-a-amoros-r9363",
+      "code": "R9363",
+      "name": "M. Cuenca - a. Amoros",
+      "lines": [
+        "13"
+      ]
+    },
+    {
+      "id": "m-luz-caminitos-r9203",
+      "code": "R9203",
+      "name": "M. Luz - Caminitos",
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "m-luz-caminitos-r9204",
+      "code": "R9204",
+      "name": "M. Luz - Caminitos",
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "m-luz-f-romero-r9171",
+      "code": "R9171",
+      "name": "M. Luz - F. Romero",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "m-luz-i-nunez-r9188",
+      "code": "R9188",
+      "name": "M. Luz - I. Núñez",
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "m-luz-i-nunez-r9190",
+      "code": "R9190",
+      "name": "M. Luz - I. Núñez",
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "m-luz-j-espaltes-r9100",
+      "code": "R9100",
+      "name": "M. Luz - J. Espaltes",
+      "lines": [
+        "9"
+      ]
+    },
+    {
+      "id": "m-luz-j-espaltes-r9102",
+      "code": "R9102",
+      "name": "M. Luz - J. Espaltes",
+      "lines": [
+        "9"
+      ]
+    },
+    {
+      "id": "m-luz-j-leguizamon-r9180",
+      "code": "R9180",
+      "name": "M. Luz - J. Leguizamon",
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "m-luz-j-leguizamon-r9182",
+      "code": "R9182",
+      "name": "M. Luz - J. Leguizamon",
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "m-luz-l-hofman-r9119",
+      "code": "R9119",
+      "name": "M. Luz - L. Hofman",
+      "lines": [
+        "9"
+      ]
+    },
+    {
+      "id": "m-luz-l-hofman-r9120",
+      "code": "R9120",
+      "name": "M. Luz - L. Hofman",
+      "lines": [
+        "9"
+      ]
+    },
+    {
+      "id": "m-luz-m-segui-r9131",
+      "code": "R9131",
+      "name": "M. Luz - M. Seguí",
+      "lines": [
+        "9"
+      ]
+    },
+    {
+      "id": "m-luz-m-segui-r9136",
+      "code": "R9136",
+      "name": "M. Luz - M. Seguí",
+      "lines": [
+        "9"
+      ]
+    },
+    {
+      "id": "punto-mandubi",
+      "code": "MANDUBI",
+      "name": "Mandubi",
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "punto-marconi",
+      "code": "MARCONI",
+      "name": "Marconi",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "monsenor-vera-dr-ugon-r9176",
+      "code": "R9176",
+      "name": "Monseñor Vera. - Doctor Ugón",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "o-d-gestido-f-a-de-figueroa-r9148",
+      "code": "R9148",
+      "name": "O. D. Gestido - F. A. de Figueroa",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "o-d-gestido-f-a-de-figueroa-r9150",
+      "code": "R9150",
+      "name": "O. D. Gestido - F. A. de Figueroa",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "p-irigoyen-j-e-rodo-r9285",
+      "code": "R9285",
+      "name": "P. Irigoyen - J.E. Rodó",
+      "lines": [
+        "6"
+      ]
+    },
+    {
+      "id": "parada-r19-r19",
+      "code": "R19",
+      "name": "Parada R19",
+      "lines": [
+        "26"
+      ]
+    },
+    {
+      "id": "parada-r21-r21",
+      "code": "R21",
+      "name": "Parada R21",
+      "lines": [
+        "26"
+      ]
+    },
+    {
+      "id": "parada-r24-r24",
+      "code": "R24",
+      "name": "Parada R24",
+      "lines": [
+        "26"
+      ]
+    },
+    {
+      "id": "parada-r27-r27",
+      "code": "R27",
+      "name": "Parada R27",
+      "lines": [
+        "26"
+      ]
+    },
+    {
+      "id": "parada-r30-r30",
+      "code": "R30",
+      "name": "Parada R30",
+      "lines": [
+        "26"
+      ]
+    },
+    {
+      "id": "parada-r67-r67",
+      "code": "R67",
+      "name": "Parada R67",
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "parada-r167-r167",
+      "code": "R167",
+      "name": "Parada R167",
+      "lines": [
+        "26"
+      ]
+    },
+    {
+      "id": "parada-r171-r171",
+      "code": "R171",
+      "name": "Parada R171",
+      "lines": [
+        "26"
+      ]
+    },
+    {
+      "id": "parada-r172-r172",
+      "code": "R172",
+      "name": "Parada R172",
+      "lines": [
+        "26"
+      ]
+    },
+    {
+      "id": "parada-r175-r175",
+      "code": "R175",
+      "name": "Parada R175",
+      "lines": [
+        "26"
+      ]
+    },
+    {
+      "id": "parada-r178-r178",
+      "code": "R178",
+      "name": "Parada R178",
+      "lines": [
+        "26"
+      ]
+    },
+    {
+      "id": "parada-r180-r180",
+      "code": "R180",
+      "name": "Parada R180",
+      "lines": [
+        "26"
+      ]
+    },
+    {
+      "id": "parada-r273-r273",
+      "code": "R273",
+      "name": "Parada R273",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "parada-r282-r282",
+      "code": "R282",
+      "name": "Parada R282",
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "parada-r285-r285",
+      "code": "R285",
+      "name": "Parada R285",
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "parada-r292-r292",
+      "code": "R292",
+      "name": "Parada R292",
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "parada-r308-r308",
+      "code": "R308",
+      "name": "Parada R308",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "parada-r411-r411",
+      "code": "R411",
+      "name": "Parada R411",
+      "lines": [
+        "13",
+        "26"
+      ]
+    },
+    {
+      "id": "parada-r412-r412",
+      "code": "R412",
+      "name": "Parada R412",
+      "lines": [
+        "26"
+      ]
+    },
+    {
+      "id": "parada-r413-r413",
+      "code": "R413",
+      "name": "Parada R413",
+      "lines": [
+        "26"
+      ]
+    },
+    {
+      "id": "parque-gran-bretana-r9001",
+      "code": "R9001",
+      "name": "Parque Gran Bretaña",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "parque-gran-bretana-r9002",
+      "code": "R9002",
+      "name": "Parque Gran Bretaña",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "parque-internacional-r9178",
+      "code": "R9178",
+      "name": "Parque Internacional",
+      "lines": [
+        "2",
+        "5"
+      ]
+    },
+    {
+      "id": "paul-harris-ceballos-r9192",
+      "code": "R9192",
+      "name": "Paul Harris - Ceballos",
+      "lines": [
+        "1",
+        "2",
+        "6"
+      ]
+    },
+    {
+      "id": "paul-harris-rep-argentina-r9224",
+      "code": "R9224",
+      "name": "Paul Harris - República Argentina",
+      "lines": [
+        "6"
+      ]
+    },
+    {
+      "id": "paysandu-ansina-r9115",
+      "code": "R9115",
+      "name": "Paysandú - Ansina",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "paysandu-ansina-r9118",
+      "code": "R9118",
+      "name": "Paysandú - Ansina",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "paysandu-b-rivera-r9082",
+      "code": "R9082",
+      "name": "Paysandú - B. Rivera",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "paysandu-b-rivera-r9083",
+      "code": "R9083",
+      "name": "Paysandú - B. Rivera",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "paysandu-cuaro-r9095",
+      "code": "R9095",
+      "name": "Paysandú - Cuaró",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "paysandu-cuaro-r9096",
+      "code": "R9096",
+      "name": "Paysandú - Cuaró",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "paysandu-j-de-ibarbouru-r9103",
+      "code": "R9103",
+      "name": "Paysandú - J. de Ibarbourou",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "paysandu-j-de-ibarbouru-r9104",
+      "code": "R9104",
+      "name": "Paysandú - J. de Ibarbourou",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "paysandu-j-de-oriol-r9132",
+      "code": "R9132",
+      "name": "Paysandú - J. de Oriol",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "paysandu-j-m-briz-r9087",
+      "code": "R9087",
+      "name": "Paysandú - J. M. Briz",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "paysandu-j-m-briz-r9088",
+      "code": "R9088",
+      "name": "Paysandú - J. M. Briz",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "paysandu-v-piriz-r9126",
+      "code": "R9126",
+      "name": "Paysandú - V. Píriz",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "pedro-carballo-f-munoz-r9335",
+      "code": "R9335",
+      "name": "Pedro Carballo - F.Muñoz",
+      "lines": [
+        "5"
+      ]
+    },
+    {
+      "id": "piscina-sarandi-universitario-r9297",
+      "code": "R9297",
+      "name": "Piscina Sarandí Universitario",
+      "lines": [
+        "6"
+      ]
+    },
+    {
+      "id": "plaza-artigas-r9214",
+      "code": "R9214",
+      "name": "Plaza Artigas",
+      "lines": [
+        "2",
+        "6"
+      ]
+    },
+    {
+      "id": "plaza-barrio-recreo-r9152",
+      "code": "R9152",
+      "name": "Plaza Barrio Recreo",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "plaza-barrio-recreo-r9158",
+      "code": "R9158",
+      "name": "Plaza Barrio Recreo",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "plaza-de-deportes-r9198",
+      "code": "R9198",
+      "name": "Plaza de Deportes",
+      "lines": [
+        "8",
+        "9"
+      ]
+    },
+    {
+      "id": "plaza-flores-r9241",
+      "code": "R9241",
+      "name": "Plaza Flores",
+      "lines": [
+        "1",
+        "3",
+        "5",
+        "8",
+        "9",
+        "13",
+        "26"
+      ]
+    },
+    {
+      "id": "plazoleta-l-m-techera-r9332",
+      "code": "R9332",
+      "name": "Plazoleta L.M. Techera",
+      "lines": [
+        "13"
+      ]
+    },
+    {
+      "id": "policlinica-lagunon-r9058",
+      "code": "R9058",
+      "name": "Policlínica Lagunón",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "policlinica-lagunon-r9062",
+      "code": "R9062",
+      "name": "Policlínica Lagunón",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "policlinica-rampla-r9291",
+      "code": "R9291",
+      "name": "Policlínica Rampla",
+      "lines": [
+        "6"
+      ]
+    },
+    {
+      "id": "policlinica-tres-cruces-r9015",
+      "code": "R9015",
+      "name": "Policlínica Tres Cruces",
+      "lines": [
+        "2",
+        "3"
+      ]
+    },
+    {
+      "id": "pdte-giro-a-saravia-r9025",
+      "code": "R9025",
+      "name": "Presidente Giró - A. Saravia",
+      "lines": [
+        "2",
+        "3"
+      ]
+    },
+    {
+      "id": "pdte-giro-cementerio-r9051",
+      "code": "R9051",
+      "name": "Presidente Giró - Cementerio",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "pdte-giro-cementerio-r9052",
+      "code": "R9052",
+      "name": "Presidente Giró - Cementerio",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "pdte-giro-j-rodriguez-r9024",
+      "code": "R9024",
+      "name": "Presidente Giró - J. Rodríguez",
+      "lines": [
+        "2",
+        "3"
+      ]
+    },
+    {
+      "id": "pdte-giro-j-zudanez-r9026",
+      "code": "R9026",
+      "name": "Presidente Giró - J. Zudañez",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "pdte-giro-maciel-r9019",
+      "code": "R9019",
+      "name": "Presidente Giró - Maciel",
+      "lines": [
+        "2",
+        "3"
+      ]
+    },
+    {
+      "id": "pdte-giro-maciel-r9020",
+      "code": "R9020",
+      "name": "Presidente Giró - Maciel",
+      "lines": [
+        "2",
+        "3"
+      ]
+    },
+    {
+      "id": "pdte-giro-s-blanco-r9029",
+      "code": "R9029",
+      "name": "Presidente Giró - S. Blanco",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "pdte-giro-s-garcia-r9039",
+      "code": "R9039",
+      "name": "Presidente Giró - S. García",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "pdte-giro-s-garcia-r9043",
+      "code": "R9043",
+      "name": "Presidente Giró - S. García",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "pdte-giro-yapeyu-r9018",
+      "code": "R9018",
+      "name": "Presidente Giró - Yapeyú",
+      "lines": [
+        "2",
+        "3"
+      ]
+    },
+    {
+      "id": "pte-viera-a-nieto-clavera-r9242",
+      "code": "R9242",
+      "name": "Presidente Viera - A. Nieto Clavera",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "pdte-viera-a-nieto-clavera-r9246",
+      "code": "R9246",
+      "name": "Presidente Viera - A. Nieto Clavera",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "pdte-viera-agraciada-r9255",
+      "code": "R9255",
+      "name": "Presidente Viera - Agraciada",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "pdte-viera-dr-l-guadalupe-r9274",
+      "code": "R9274",
+      "name": "Presidente Viera - Doctor L. Guadalupe",
+      "lines": [
+        "1",
+        "13",
+        "26"
+      ]
+    },
+    {
+      "id": "pte-viera-dr-ugon-r9234",
+      "code": "R9234",
+      "name": "Presidente Viera - Doctor Ugón",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "pdte-viera-j-b-y-ordonez-r9277",
+      "code": "R9277",
+      "name": "Presidente Viera - J. B. y Ordóñez",
+      "lines": [
+        "1",
+        "6",
+        "13",
+        "26"
+      ]
+    },
+    {
+      "id": "pdte-viera-j-m-damborearena-r9201",
+      "code": "R9201",
+      "name": "Presidente Viera - J. M. Damborearena",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "pdte-viera-j-p-varela-r9217",
+      "code": "R9217",
+      "name": "Presidente Viera - J. P. Varela",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "pdte-viera-j-m-damborearena-r9202",
+      "code": "R9202",
+      "name": "Presidente Viera - J.M. Damborearena",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "pdte-viera-l-b-berres-r9207",
+      "code": "R9207",
+      "name": "Presidente Viera - L. B. Berres",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "pdte-viera-l-b-berres-r9209",
+      "code": "R9209",
+      "name": "Presidente Viera - L. B. Berres",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "pdte-viera-o-d-gestido-r9229",
+      "code": "R9229",
+      "name": "Presidente Viera - O. D. Gestido",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "pdte-viera-olmedo-r9288",
+      "code": "R9288",
+      "name": "Presidente Viera - Olmedo",
+      "lines": [
+        "1",
+        "13",
+        "26"
+      ]
+    },
+    {
+      "id": "pdte-viera-san-martin-r9236",
+      "code": "R9236",
+      "name": "Presidente Viera - San Martín",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "puente-lagunon-r9060",
+      "code": "R9060",
+      "name": "Puente Lagunón",
+      "lines": [
+        "2"
+      ]
+    },
+    {
+      "id": "punto-puerto-seco",
+      "code": "SECO",
+      "name": "Puerto Seco",
+      "lines": [
+        "6"
+      ]
+    },
+    {
+      "id": "parada-r146-r146",
+      "code": "R146",
+      "name": "Ramón Ocaño Rodríguez",
+      "lines": [
+        "26"
+      ]
+    },
+    {
+      "id": "parada-r153-r153",
+      "code": "R153",
+      "name": "Ramón Ocaño Rodríguez y Melchor A. Cuencas",
+      "lines": [
+        "26"
+      ]
+    },
+    {
+      "id": "rondeau-r9101",
+      "code": "R9101",
+      "name": "Rondeau",
+      "lines": [
+        "9"
+      ]
+    },
+    {
+      "id": "rondeau-f-queirolo-r9112",
+      "code": "R9112",
+      "name": "Rondeau - F. Queirolo",
+      "lines": [
+        "9"
+      ]
+    },
+    {
+      "id": "rondeau-m-luz-r9097",
+      "code": "R9097",
+      "name": "Rondeau - M. Luz",
+      "lines": [
+        "9"
+      ]
+    },
+    {
+      "id": "ruta-5-rotonda-sarandi-r9382",
+      "code": "R9382",
+      "name": "Ruta 5 - Rotonda Sarandí",
+      "lines": [
+        "13"
+      ]
+    },
+    {
+      "id": "parada-r160-r160",
+      "code": "R160",
+      "name": "Ruta 5 Brigadier General Fructuoso Rivera",
+      "lines": [
+        "13",
+        "26"
+      ]
+    },
+    {
+      "id": "parada-r409-r409",
+      "code": "R409",
+      "name": "Ruta 5 Brigadier General Fructuoso Rivera y Coronel José Nemecio Escobar",
+      "lines": [
+        "26"
+      ]
+    },
+    {
+      "id": "saravia-l-romero-r9142",
+      "code": "R9142",
+      "name": "Saravia - L. Romero",
+      "lines": [
+        "3"
+      ]
+    },
+    {
+      "id": "t-de-medeiros-a-torres-r9368",
+      "code": "R9368",
+      "name": "T. de Medeiros - A. Torres",
+      "lines": [
+        "13"
+      ]
+    },
+    {
+      "id": "utec-r9374",
+      "code": "R9374",
+      "name": "UTEC",
+      "lines": [
+        "13"
+      ]
+    },
+    {
+      "id": "punto-virgencita",
+      "code": "VIRGENCITA",
+      "name": "Virgencita",
+      "lines": [
+        "13"
+      ]
+    },
+    {
+      "id": "viviendas-tres-cruces-r9014",
+      "code": "R9014",
+      "name": "Viviendas Tres Cruces",
+      "lines": [
+        "2",
+        "3"
+      ]
+    }
+  ]
+}

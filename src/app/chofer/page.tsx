@@ -209,10 +209,8 @@ function formatTime(iso: string | null): string {
 export default function ChoferPage() {
   // Line mode: preset catalog vs free/custom driver line
   const [lineMode, setLineMode] = useState<"preset" | "custom">("preset");
-  // Default to Ruta 27 Vichadero (interior profundo) so rural buffer demo is immediately clear
-  const [selectedRouteId, setSelectedRouteId] = useState<string>(
-    "rural-vichadero"
-  );
+  // Default to Micro Ltda. Línea 1 (Mandubi)
+  const [selectedRouteId, setSelectedRouteId] = useState<string>("micro-l1");
   // Custom line fields
   const [customCode, setCustomCode] = useState<string>("");
   const [customName, setCustomName] = useState<string>("");

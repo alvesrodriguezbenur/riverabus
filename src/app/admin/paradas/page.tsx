@@ -410,16 +410,17 @@ export default function AdminParadasPage() {
 
   const featuredOfficialStops = useMemo(() => {
     const featuredIds = [
-      "terminal-rivera",
-      "plaza-artigas",
-      "hospital-rivera",
-      "tranqueras",
-      "minas-de-corrales",
-      "vichadero",
+      "ceballos-sarandi-r9181",
+      "agraciada-brasil-r9227",
+      "ituzaingo-f-sanchez-r9230",
+      "f-serralta-g-dutra-r9367",
+      "a-saravia-g-perez-r9146",
+      "a-lussich-c-m-damborearena-r9325",
     ];
-    return featuredIds
+    const matched = featuredIds
       .map((id) => RIVERA_STOPS.find((s) => s.id === id))
       .filter((s): s is (typeof RIVERA_STOPS)[number] => Boolean(s));
+    return matched.length > 0 ? matched : RIVERA_STOPS.slice(0, 6);
   }, []);
 
   const openOfficialStopQr = useCallback((stopId: string) => {
