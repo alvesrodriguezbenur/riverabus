@@ -24,7 +24,9 @@ import {
   checkSupabaseHealth,
   fetchActiveLiveBuses,
   fetchSupabaseStops,
+  GeocodedCoordMap,
   LiveBusPingRow,
+  loadGeocodedStopCoords,
   loadLocalStopReports,
   mergeUniqueStops,
   subscribeToLiveBuses,
@@ -192,6 +194,7 @@ export default function RiveraBusPage() {
 
   const [citizenReports, setCitizenReports] = useState<CitizenStopReport[]>([]);
   const [supabaseStops, setSupabaseStops] = useState<TransitStop[]>([]);
+  const [geocodedCoords, setGeocodedCoords] = useState<GeocodedCoordMap>({});
   const [supabaseHealth, setSupabaseHealth] =
     useState<SupabaseHealthStatus | null>(null);
   const [liveRows, setLiveRows] = useState<LiveBusPingRow[]>([]);
@@ -213,6 +216,7 @@ export default function RiveraBusPage() {
     let active = true;
     setIsOnline(navigator.onLine);
     setCitizenReports(loadLocalStopReports());
+    setGeocodedCoords(loadGeocodedStopCoords());
 
     const refreshSupabaseStops = async () => {
       const [remoteStops, healthStatus] = await Promise.all([
@@ -348,6 +352,30 @@ export default function RiveraBusPage() {
 
   // Combine official stops with Supabase (OSM + IDR 2026 + GTFS) & local citizen-mapped stops (deduped < 35m)
   const allStops: TransitStop[] = useMemo(() => {
+    const supabaseById = new Map<string, TransitStop>();
+    const extraSupabaseStops: TransitStop[] = [];
+    const baseIds = new Set(RIVERA_STOPS.map((s) => s.id));
+
+    for (const s of supabaseStops) {
+      if (baseIds.has(s.id)) {
+        supabaseById.set(s.id, s);
+      } else {
+        extraSupabaseStops.push(s);
+      }
+    }
+
+    const baseWithUpdatedCoords: TransitStop[] = RIVERA_STOPS.map((stop) => {
+      const localGeo = geocodedCoords[stop.id];
+      const supaMatch = supabaseById.get(stop.id);
+      if (localGeo && Number.isFinite(localGeo.lat) && Number.isFinite(localGeo.lng)) {
+        return { ...stop, lat: localGeo.lat, lng: localGeo.lng };
+      }
+      if (supaMatch && Number.isFinite(supaMatch.lat) && Number.isFinite(supaMatch.lng)) {
+        return { ...stop, lat: supaMatch.lat, lng: supaMatch.lng };
+      }
+      return stop;
+    });
+
     const mappedCitizen: TransitStop[] = citizenReports.map((r) => ({
       id: r.id,
       name: r.name,
@@ -361,9 +389,13 @@ export default function RiveraBusPage() {
       isCitizenReported: !(r.notes?.startsWith("Fuente: IDR 2026") ?? false),
     }));
 
-    const withSupabase = mergeUniqueStops(RIVERA_STOPS, supabaseStops, 35);
+    const withSupabase = mergeUniqueStops(
+      baseWithUpdatedCoords,
+      extraSupabaseStops,
+      35
+    );
     return mergeUniqueStops(withSupabase, mappedCitizen, 35);
-  }, [citizenReports, supabaseStops]);
+  }, [citizenReports, supabaseStops, geocodedCoords]);
 
   // Filter helper
   const matchesFilter = (cat: TransitCategory) => {

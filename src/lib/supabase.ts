@@ -595,7 +595,7 @@ export async function fetchSupabaseStops(): Promise<TransitStop[]> {
         const locality = String(row.locality || (isUrban ? "Rivera" : "Interior de Rivera"));
 
         officialStops.push({
-          id: `supa-stop-${String(row.id)}`,
+          id: String(row.id),
           name: String(row.name || "Parada Rivera"),
           locality,
           zone: isUrban ? "ciudad" : "interior",
@@ -812,5 +812,105 @@ function saveBulkToLocalQueue(stops: BulkImportStopInput[]): number {
   }
   return toAdd.length;
 }
+
+// ============================================================================
+// AUTOMATIC STREET-CORNER GEOCODER CACHE & SUPABASE BATCH UPDATE RPC
+// ============================================================================
+
+const GEOCODED_STOPS_STORAGE_KEY = "riverabus_geocoded_stops_v1";
+
+export type GeocodedCoordMap = Record<string, { lat: number; lng: number }>;
+
+export function loadGeocodedStopCoords(): GeocodedCoordMap {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(GEOCODED_STOPS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object") return {};
+    return parsed as GeocodedCoordMap;
+  } catch {
+    return {};
+  }
+}
+
+export function saveGeocodedStopCoords(coords: GeocodedCoordMap): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      GEOCODED_STOPS_STORAGE_KEY,
+      JSON.stringify(coords)
+    );
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
+}
+
+export interface BatchCoordUpdateResult {
+  updatedCount: number;
+  error?: string;
+}
+
+/**
+ * Updates `public.stops.geom` in Supabase in batches via the `batch_update_stop_coords` RPC
+ * created by `supabase/migrations/004_geocode_stops_rpc.sql`.
+ */
+export async function batchUpdateStopCoordsInSupabase(
+  updates: { id: string; lat: number; lng: number }[]
+): Promise<BatchCoordUpdateResult> {
+  if (updates.length === 0) {
+    return { updatedCount: 0 };
+  }
+
+  const client = getSupabaseClient();
+  if (!client) {
+    return {
+      updatedCount: 0,
+      error: "Supabase no está configurado en el entorno.",
+    };
+  }
+
+  const isOnline = typeof navigator !== "undefined" ? navigator.onLine : true;
+  if (!isOnline) {
+    return {
+      updatedCount: 0,
+      error: "Sin conexión a internet (guardado solo en este navegador).",
+    };
+  }
+
+  const CHUNK_SIZE = 120;
+  let updatedCount = 0;
+  let lastError: string | undefined;
+
+  for (let i = 0; i < updates.length; i += CHUNK_SIZE) {
+    const chunk = updates.slice(i, i + CHUNK_SIZE).map((u) => ({
+      id: u.id,
+      lat: Number(u.lat.toFixed(6)),
+      lng: Number(u.lng.toFixed(6)),
+    }));
+
+    try {
+      const { data, error } = await client.rpc("batch_update_stop_coords", {
+        p_updates: chunk,
+      });
+
+      if (error) {
+        lastError = error.message;
+      } else if (typeof data === "number") {
+        updatedCount += data;
+      } else {
+        updatedCount += chunk.length;
+      }
+    } catch (err) {
+      lastError =
+        err instanceof Error
+          ? err.message
+          : "Error de red al actualizar coordenadas en Supabase.";
+    }
+  }
+
+  return { updatedCount, error: lastError };
+}
+
 
 

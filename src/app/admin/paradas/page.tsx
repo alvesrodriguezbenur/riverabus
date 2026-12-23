@@ -9,14 +9,17 @@ import {
   TransitCategory,
 } from "@/data/riveraTransitData";
 import {
+  batchUpdateStopCoordsInSupabase,
   BulkImportStopInput,
   bulkImportStopsToSupabase,
   checkSupabaseHealth,
+  GeocodedCoordMap,
   getSupabaseClient,
   haversineMeters,
   isSupabaseConfigured,
   loadLocalStopReports,
   markLocalStopReportsSynced,
+  saveGeocodedStopCoords,
   SupabaseHealthStatus,
   syncPendingStopReports,
 } from "@/lib/supabase";
@@ -395,6 +398,7 @@ export default function AdminParadasPage() {
   const [syncing, setSyncing] = useState(false);
   const [importingOsm, setImportingOsm] = useState(false);
   const [importingIdr, setImportingIdr] = useState(false);
+  const [geocodingMicro, setGeocodingMicro] = useState(false);
   const [importFeedback, setImportFeedback] = useState<{
     type: "success" | "info" | "error";
     message: string;
@@ -899,6 +903,88 @@ export default function AdminParadasPage() {
     }
   };
 
+  const handleGeocodeMicroStops = async () => {
+    setGeocodingMicro(true);
+    setImportFeedback(null);
+
+    try {
+      const payload = RIVERA_STOPS.map((s) => ({
+        id: s.id,
+        name: s.name,
+        lat: s.lat,
+        lng: s.lng,
+      }));
+
+      const resp = await fetch("/api/geocode-rivera-stops", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stops: payload }),
+      });
+
+      const data = (await resp.json()) as {
+        ok?: boolean;
+        error?: string;
+        streetsIndexed?: number;
+        stats?: {
+          total: number;
+          exactCorners: number;
+          streetMatches: number;
+          snappedToNearestRoad: number;
+        };
+        results?: { id: string; lat: number; lng: number; quality: string }[];
+      };
+
+      if (!resp.ok || !data.ok || !Array.isArray(data.results)) {
+        const errMsg =
+          data.error ||
+          "No se pudo consultar el callejero real de Rivera en este momento. Probá nuevamente en unos segundos.";
+        setImportFeedback({ type: "error", message: errMsg });
+        showToast(errMsg);
+        return;
+      }
+
+      // 1. Save immediately to localStorage so the map updates right away on this device
+      const coordMap: GeocodedCoordMap = {};
+      for (const item of data.results) {
+        coordMap[item.id] = { lat: item.lat, lng: item.lng };
+      }
+      saveGeocodedStopCoords(coordMap);
+
+      // 2. Persist in Supabase `public.stops` so all neighbors see exact street corners
+      const supaRes = await batchUpdateStopCoordsInSupabase(
+        data.results.map((r) => ({ id: r.id, lat: r.lat, lng: r.lng }))
+      );
+      await refreshHealth();
+
+      const stats = data.stats ?? {
+        total: data.results.length,
+        exactCorners: 0,
+        streetMatches: 0,
+        snappedToNearestRoad: 0,
+      };
+
+      const cloudNote = supaRes.error
+        ? ` (guardado local; para guardar en Supabase ejecutá 004_geocode_stops_rpc.sql: ${supaRes.error})`
+        : ` • ${supaRes.updatedCount} guardadas en Supabase para todos los vecinos`;
+
+      const summary = `✓ ${stats.total} paradas ubicadas en calles reales de Rivera (${stats.exactCorners} esquinas exactas, ${stats.streetMatches} sobre su calle, ${stats.snappedToNearestRoad} ajustadas a calle cercana)${cloudNote}.`;
+      setImportFeedback({
+        type: supaRes.error ? "info" : "success",
+        message: summary,
+      });
+      showToast(summary);
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Error de red al geocodificar las paradas.";
+      setImportFeedback({ type: "error", message: msg });
+      showToast(msg);
+    } finally {
+      setGeocodingMicro(false);
+    }
+  };
+
   const handleApproveAllPending = async () => {
     const pending = reports.filter((r) => r.status === "pendiente");
     if (pending.length === 0) {
@@ -1335,8 +1421,24 @@ export default function AdminParadasPage() {
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
+              onClick={handleGeocodeMicroStops}
+              disabled={geocodingMicro || importingOsm || importingIdr}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-amber-800 disabled:text-amber-200 text-slate-950 text-xs sm:text-sm font-extrabold shadow-md transition-colors"
+            >
+              {geocodingMicro ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <MapPin className="w-4 h-4" />
+              )}
+              {geocodingMicro
+                ? "Ubicando 305 paradas en esquinas reales..."
+                : `Ubicar ${RIVERA_STOPS.length} Paradas en Esquinas Reales (Automático)`}
+            </button>
+
+            <button
+              type="button"
               onClick={handleImportOpenStreetMap}
-              disabled={importingOsm || importingIdr}
+              disabled={importingOsm || importingIdr || geocodingMicro}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-emerald-800 disabled:text-emerald-200 text-slate-950 text-xs sm:text-sm font-extrabold shadow-md transition-colors"
             >
               {importingOsm ? (
@@ -1352,7 +1454,7 @@ export default function AdminParadasPage() {
             <button
               type="button"
               onClick={handleImportIdrPack}
-              disabled={importingIdr || importingOsm}
+              disabled={importingIdr || importingOsm || geocodingMicro}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:bg-blue-900 disabled:text-blue-200 text-white text-xs sm:text-sm font-extrabold shadow-md transition-colors"
             >
               {importingIdr ? (
