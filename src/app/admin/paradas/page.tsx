@@ -27,6 +27,7 @@ import {
 import PinGate from "@/components/PinGate";
 import StopQrModal, { StopQrTarget } from "@/components/StopQrModal";
 import StopLocationPicker from "@/components/StopLocationPicker";
+import MicroLiveComparator from "@/components/MicroLiveComparator";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -1442,6 +1443,9 @@ export default function AdminParadasPage() {
             void refreshHealth();
           }}
         />
+
+        {/* Private Admin Side-by-Side Comparator with Micro Ltda. En Vivo */}
+        <MicroLiveComparator />
 
         {/* Official Stops QR Poster Generator */}
         <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4">

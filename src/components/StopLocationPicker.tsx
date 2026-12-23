@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { RIVERA_STOPS } from "@/data/riveraTransitData";
+import { RIVERA_ROUTES, RIVERA_STOPS } from "@/data/riveraTransitData";
 import {
   batchUpdateStopCoordsInSupabase,
   GeocodedCoordMap,
@@ -58,6 +58,7 @@ export default function StopLocationPicker({
   const [filterMode, setFilterMode] = useState<"pendientes" | "todas">(
     "pendientes"
   );
+  const [lineFilter, setLineFilter] = useState<string>("todas");
   const [search, setSearch] = useState("");
   const [selectedStopId, setSelectedStopId] = useState<string>(
     RIVERA_STOPS[0]?.id ?? ""
@@ -89,18 +90,36 @@ export default function StopLocationPicker({
     });
   }, [coordMap]);
 
+  const lineStopIdSet = useMemo(() => {
+    if (lineFilter === "todas") return null;
+    const route = RIVERA_ROUTES.find((r) => r.id === lineFilter);
+    if (!route) return null;
+    const set = new Set(route.stops.map((st) => st.stopId));
+    if (route.returnStops) {
+      for (const st of route.returnStops) {
+        set.add(st.stopId);
+      }
+    }
+    return set;
+  }, [lineFilter]);
+
+  const lineScopedStops = useMemo(() => {
+    if (!lineStopIdSet) return enrichedStops;
+    return enrichedStops.filter((s) => lineStopIdSet.has(s.id));
+  }, [enrichedStops, lineStopIdSet]);
+
   const counts = useMemo(() => {
-    const verified = enrichedStops.filter((s) => s.verified).length;
+    const verified = lineScopedStops.filter((s) => s.verified).length;
     return {
-      total: enrichedStops.length,
+      total: lineScopedStops.length,
       verified,
-      pending: enrichedStops.length - verified,
+      pending: lineScopedStops.length - verified,
     };
-  }, [enrichedStops]);
+  }, [lineScopedStops]);
 
   const filteredStops = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return enrichedStops.filter((s) => {
+    return lineScopedStops.filter((s) => {
       if (filterMode === "pendientes" && s.verified) return false;
       if (!q) return true;
       return (
@@ -109,7 +128,7 @@ export default function StopLocationPicker({
         (s.landmarks?.toLowerCase().includes(q) ?? false)
       );
     });
-  }, [enrichedStops, filterMode, search]);
+  }, [lineScopedStops, filterMode, search]);
 
   const selectedStop = useMemo(() => {
     return (
@@ -292,7 +311,7 @@ export default function StopLocationPicker({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Left: Stop Selector */}
         <div className="lg:col-span-5 space-y-2.5">
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => setFilterMode("pendientes")}
@@ -315,6 +334,20 @@ export default function StopLocationPicker({
             >
               Todas ({counts.total})
             </button>
+
+            <select
+              aria-label="Filtrar paradas por línea"
+              value={lineFilter}
+              onChange={(e) => setLineFilter(e.target.value)}
+              className="flex-1 min-w-[130px] px-2.5 py-1.5 rounded-xl text-xs font-bold border border-slate-300 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="todas">Todas las líneas</option>
+              {RIVERA_ROUTES.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.code} — {r.destination}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="relative">
