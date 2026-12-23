@@ -233,13 +233,13 @@ function registerBusStopIcons(map: maplibregl.Map): Promise<void> {
 }
 
 /**
- * Renders a top-down 3D-perspective illustrated mini-bus SVG oriented upward (0° North).
- * Dimensions: 32x48 px (scaled up slightly when selected).
+ * Renders a sleek, proportionate top-down 3D-perspective illustrated mini-bus SVG oriented upward (0° North).
+ * Dimensions: 22x33 px (26x39 px when selected).
  */
 function renderMiniBus3DSvg(colorHex: string, isSelected: boolean): string {
   const safeColor = /^#[0-9a-fA-F]{3,8}$/.test(colorHex) ? colorHex : "#1d4ed8";
-  const width = isSelected ? 36 : 32;
-  const height = isSelected ? 54 : 48;
+  const width = isSelected ? 26 : 22;
+  const height = isSelected ? 39 : 33;
 
   return `
     <svg
@@ -248,10 +248,10 @@ function renderMiniBus3DSvg(colorHex: string, isSelected: boolean): string {
       viewBox="0 0 36 54"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      style="display:block; overflow:visible; filter: drop-shadow(0 3px 4px rgba(15,23,42,0.28));"
+      style="display:block; overflow:visible; filter: drop-shadow(0 2px 3px rgba(15,23,42,0.26));"
     >
       <!-- Soft asphalt shadow -->
-      <ellipse cx="18" cy="30" rx="13.5" ry="21.5" fill="rgba(15,23,42,0.42)" />
+      <ellipse cx="18" cy="30" rx="12.5" ry="20.5" fill="rgba(15,23,42,0.34)" />
 
       <!-- Selection aura -->
       ${
@@ -261,8 +261,8 @@ function renderMiniBus3DSvg(colorHex: string, isSelected: boolean): string {
       }
 
       <!-- Subtle headlight beam cones -->
-      <polygon points="10,7 6,0 14,0" fill="rgba(254,249,195,0.45)" />
-      <polygon points="26,7 22,0 30,0" fill="rgba(254,249,195,0.45)" />
+      <polygon points="10.5,7 7.5,1 13.5,1" fill="rgba(254,249,195,0.38)" />
+      <polygon points="25.5,7 22.5,1 28.5,1" fill="rgba(254,249,195,0.38)" />
 
       <!-- Side mirrors -->
       <rect x="4.2" y="12.5" width="2.6" height="4.2" rx="1.1" fill="#0f172a" />
@@ -737,7 +737,7 @@ export function RiveraMap({
       const isSelected = bus.id === selectedBusId;
       const meta = TRACKING_SOURCE_META[bus.trackingSource];
       const busColor = bus.color || meta.hex;
-      const shortDest = truncateDestination(bus.destination, 16);
+      const shortDest = truncateDestination(bus.destination, 13);
       const rawHeading = Number.isFinite(bus.bearing) ? bus.bearing : 0;
 
       let rec = busMarkersRef.current.get(bus.id);
@@ -763,8 +763,8 @@ export function RiveraMap({
         wrapper.style.display = "flex";
         wrapper.style.alignItems = "center";
         wrapper.style.justifyContent = "center";
-        wrapper.style.width = "36px";
-        wrapper.style.height = "54px";
+        wrapper.style.width = "26px";
+        wrapper.style.height = "38px";
 
         const liveHostEl = document.createElement("div");
         liveHostEl.style.position = "absolute";
@@ -795,7 +795,7 @@ export function RiveraMap({
         labelHostEl.style.bottom = "100%";
         labelHostEl.style.left = "50%";
         labelHostEl.style.transform = "translateX(-50%)";
-        labelHostEl.style.marginBottom = "2px";
+        labelHostEl.style.marginBottom = "1px";
         labelHostEl.style.whiteSpace = "nowrap";
         labelHostEl.style.pointerEvents = "none";
 
@@ -869,8 +869,8 @@ export function RiveraMap({
 
         rec.liveHostEl.innerHTML = meta.isLive
           ? `<span class="bus-live-ring" style="
-              width:38px;
-              height:38px;
+              width:28px;
+              height:28px;
               border-radius:9999px;
               background:${meta.hex};
             "></span>`
@@ -885,34 +885,34 @@ export function RiveraMap({
           <div style="
             display:inline-flex;
             align-items:center;
-            gap:4px;
-            padding:2px 7px;
+            gap:3.5px;
+            padding:1.5px 6px;
             border-radius:9999px;
             background:${isSelected ? "#0f172a" : "rgba(15,23,42,0.88)"};
             color:#ffffff;
             font-family:system-ui,-apple-system,sans-serif;
-            font-size:10.5px;
-            line-height:1.2;
+            font-size:9.5px;
+            line-height:1.15;
             font-weight:700;
             letter-spacing:-0.01em;
-            border:1.5px solid ${isSelected ? "#38bdf8" : "rgba(255,255,255,0.9)"};
-            box-shadow:0 3px 10px rgba(15,23,42,0.38);
+            border:1px solid ${isSelected ? "#38bdf8" : "rgba(255,255,255,0.82)"};
+            box-shadow:0 2px 7px rgba(15,23,42,0.32);
             backdrop-filter:blur(4px);
           ">
             ${
               meta.isLive
                 ? `<span style="
-                    width:6px;
-                    height:6px;
+                    width:5px;
+                    height:5px;
                     border-radius:9999px;
                     background:${meta.hex};
-                    box-shadow:0 0 0 2px rgba(255,255,255,0.45);
+                    box-shadow:0 0 0 1.5px rgba(255,255,255,0.45);
                     display:inline-block;
                     flex-shrink:0;
                   "></span>`
                 : `<span style="
-                    width:5px;
-                    height:5px;
+                    width:4.5px;
+                    height:4.5px;
                     border-radius:9999px;
                     background:${busColor};
                     display:inline-block;
@@ -920,7 +920,7 @@ export function RiveraMap({
                   "></span>`
             }
             <span style="font-weight:800; color:#ffffff;">${safeCode}</span>
-            <span style="opacity:0.55;">·</span>
+            <span style="opacity:0.5;">·</span>
             <span style="color:#e2e8f0; font-weight:600;">${safeDest}</span>
           </div>
         `;
