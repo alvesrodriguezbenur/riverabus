@@ -422,6 +422,9 @@ export function RiveraMap({
       pitch: initial3D ? 52 : 0,
       bearing: initial3D ? -15 : 0,
       maxPitch: 65,
+      dragRotate: true,
+      touchPitch: true,
+      pitchWithRotate: true,
       canvasContextAttributes: { antialias: true },
       attributionControl: { compact: true },
     });
@@ -1060,7 +1063,7 @@ export function RiveraMap({
     }
   }, [buses, selectedBusId]);
 
-  // Smooth camera transitions preserving 3D perspective when enabled
+  // Smooth camera transitions preserving 3D perspective and user rotation
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !viewTarget) return;
@@ -1071,18 +1074,71 @@ export function RiveraMap({
       center: viewTarget.center,
       zoom: viewTarget.zoom,
       pitch: use3D ? (viewTarget.zoom >= 12 ? 54 : 26) : 0,
-      bearing: use3D ? (viewTarget.zoom >= 12 ? -15 : 0) : 0,
+      bearing: map.getBearing(),
       speed: 1.4,
       curve: 1.25,
       essential: true,
     });
   }, [viewTarget]);
 
+  const handleRotateBy = (deltaDeg: number) => {
+    const map = mapRef.current;
+    if (!map) return;
+    map.easeTo({
+      bearing: map.getBearing() + deltaDeg,
+      duration: 380,
+      essential: true,
+    });
+  };
+
+  const handleResetNorth = () => {
+    const map = mapRef.current;
+    if (!map) return;
+    map.easeTo({
+      bearing: 0,
+      duration: 420,
+      essential: true,
+    });
+  };
+
   return (
-    <div
-      ref={containerRef}
-      className="w-full h-full"
-      aria-label="Mapa interactivo de transporte público de Rivera"
-    />
+    <div className="relative w-full h-full">
+      <div
+        ref={containerRef}
+        className="w-full h-full"
+        aria-label="Mapa interactivo de transporte público de Rivera"
+      />
+
+      {/* Sleek 1-Click Map Rotation Controls (above bottom-right zoom controls) */}
+      <div className="pointer-events-auto absolute bottom-[126px] right-[10px] z-10 flex flex-col bg-white/95 backdrop-blur-md rounded-xl border border-slate-300 shadow-md overflow-hidden">
+        <button
+          type="button"
+          onClick={() => handleRotateBy(-45)}
+          title="Girar mapa a la izquierda (45°)"
+          aria-label="Girar mapa a la izquierda"
+          className="w-[30px] h-[30px] flex items-center justify-center text-slate-800 hover:bg-slate-100 active:bg-slate-200 text-sm font-extrabold border-b border-slate-200 transition-colors"
+        >
+          ↺
+        </button>
+        <button
+          type="button"
+          onClick={handleResetNorth}
+          title="Enderezar al Norte (0°)"
+          aria-label="Enderezar al Norte"
+          className="w-[30px] h-[26px] flex items-center justify-center text-[10px] font-black text-blue-700 hover:bg-blue-50 active:bg-blue-100 border-b border-slate-200 transition-colors"
+        >
+          N
+        </button>
+        <button
+          type="button"
+          onClick={() => handleRotateBy(45)}
+          title="Girar mapa a la derecha (45°)"
+          aria-label="Girar mapa a la derecha"
+          className="w-[30px] h-[30px] flex items-center justify-center text-slate-800 hover:bg-slate-100 active:bg-slate-200 text-sm font-extrabold transition-colors"
+        >
+          ↻
+        </button>
+      </div>
+    </div>
   );
 }
