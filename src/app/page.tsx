@@ -36,11 +36,13 @@ import { StopDetailCard } from "@/components/StopDetailCard";
 import { BusDetailCard } from "@/components/BusDetailCard";
 import { ReportStopModal } from "@/components/ReportStopModal";
 import {
+  Box,
   Bus,
   ChevronDown,
   ChevronUp,
   Compass,
   Globe,
+  Layers,
   Loader2,
   LocateFixed,
   Map as MapIcon,
@@ -181,6 +183,7 @@ export default function RiveraBusPage() {
   const [activePreset, setActivePreset] = useState<"ciudad" | "departamento">(
     "ciudad"
   );
+  const [is3DMode, setIs3DMode] = useState<boolean>(true);
   const [viewTarget, setViewTarget] = useState<{
     center: [number, number];
     zoom: number;
@@ -318,11 +321,11 @@ export default function RiveraBusPage() {
     };
   }, []);
 
-  // Update simulated hybrid bus positions every 2.5 seconds
+  // Update simulated hybrid bus positions every 1.2 seconds (paired with 60 FPS map interpolation)
   useEffect(() => {
     const interval = setInterval(() => {
       setTickNow(Date.now());
-    }, 2500);
+    }, 1200);
     return () => clearInterval(interval);
   }, []);
 
@@ -661,6 +664,7 @@ export default function RiveraBusPage() {
           selectedStopId={selectedStopId}
           selectedBusId={selectedBusId}
           viewTarget={viewTarget}
+          is3DMode={is3DMode}
           onSelectStop={handleSelectStop}
           onSelectBus={handleSelectBus}
         />
@@ -809,6 +813,39 @@ export default function RiveraBusPage() {
                 : MAP_PRESETS.departamento.labelPt}
             </button>
           </div>
+
+          {/* 3D / 2D Map Perspective Toggle */}
+          <button
+            type="button"
+            onClick={() => setIs3DMode((prev) => !prev)}
+            title={
+              is3DMode
+                ? lang === "es"
+                  ? "Cambiar a vista 2D plana"
+                  : "Mudar para vista 2D plana"
+                : lang === "es"
+                ? "Activar vista 3D en perspectiva"
+                : "Ativar vista 3D em perspectiva"
+            }
+            aria-pressed={is3DMode}
+            className={`flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-extrabold shadow-md backdrop-blur-md border transition-colors ${
+              is3DMode
+                ? "bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-500"
+                : "bg-white/92 hover:bg-slate-100 text-slate-700 border-slate-200"
+            }`}
+          >
+            {is3DMode ? (
+              <>
+                <Box className="w-3.5 h-3.5" />
+                <span>3D</span>
+              </>
+            ) : (
+              <>
+                <Layers className="w-3.5 h-3.5 text-slate-600" />
+                <span>2D</span>
+              </>
+            )}
+          </button>
 
           {/* Bilingual ES/PT Toggle (Rivera-Livramento border reality) */}
           <button
