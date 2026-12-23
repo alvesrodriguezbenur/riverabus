@@ -13,7 +13,7 @@ const OVERPASS_ENDPOINTS = [
 // Descarga en 1 sola consulta todas las calles con nombre dentro de Ciudad de Rivera (Uruguay)
 const RIVERA_STREETS_QUERY = `[out:json][timeout:25];
 area["ISO3166-2"="UY-RV"]->.rivera;
-way["highway"]["name"](area.rivera)(-30.985,-55.620,-30.875,-55.500);
+way["highway"]["name"](area.rivera)(-30.968,-55.605,-30.880,-55.512);
 out body;
 >;
 out skel qt;`;

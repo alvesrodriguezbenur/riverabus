@@ -94,6 +94,145 @@ function shortestAngleTarget(prevAngle: number, nextBearing: number): number {
 }
 
 /**
+ * Renders a crisp, modern transit-app bus stop pin (Moovit / Transit / Google Maps style)
+ * as a 64x76 SVG (loaded at pixelRatio: 2 => 32x38 logical px in MapLibre WebGL).
+ */
+function buildBusStopPinSvg(options: {
+  bgTop: string;
+  bgBottom: string;
+  ringColor: string;
+  accentColor?: string;
+  hasShelter?: boolean;
+  isSelected?: boolean;
+}): string {
+  const { bgTop, bgBottom, ringColor, accentColor, hasShelter, isSelected } =
+    options;
+  const uid = `${bgTop.replace("#", "")}${hasShelter ? "s" : ""}${
+    isSelected ? "x" : ""
+  }`;
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="76" viewBox="0 0 64 76">
+    <defs>
+      <linearGradient id="g-${uid}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${bgTop}"/>
+        <stop offset="100%" stop-color="${bgBottom}"/>
+      </linearGradient>
+    </defs>
+    <!-- Ground shadow right under pin tip -->
+    <ellipse cx="32" cy="70" rx="${isSelected ? 14 : 10}" ry="4" fill="rgba(15,23,42,0.32)"/>
+    ${
+      isSelected
+        ? `<circle cx="32" cy="30" r="28" fill="${
+            accentColor ?? "#10b981"
+          }" opacity="0.24"/>`
+        : ""
+    }
+    <!-- Teardrop transit stop pin -->
+    <path d="M32 69 C32 69 54 46.5 54 30 C54 17.85 44.15 8 32 8 C19.85 8 10 17.85 10 30 C10 46.5 32 69 32 69 Z"
+      fill="url(#g-${uid})" stroke="${ringColor}" stroke-width="${
+    isSelected ? 4.5 : 3.5
+  }" stroke-linejoin="round"/>
+    ${
+      hasShelter
+        ? `<!-- Subtle shelter roof arc -->
+           <path d="M21 19.5 L32 15.2 L43 19.5" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"/>`
+        : ""
+    }
+    <!-- Minimalist bus front silhouette inside pin -->
+    <rect x="21.5" y="${hasShelter ? 22.5 : 20}" width="21" height="17.5" rx="4" fill="#ffffff"/>
+    <!-- Windshield -->
+    <rect x="24" y="${hasShelter ? 24.8 : 22.5}" width="16" height="7.2" rx="1.6" fill="${bgBottom}"/>
+    <!-- Headlights -->
+    <circle cx="25.8" cy="${hasShelter ? 35.6 : 33.4}" r="1.7" fill="${bgBottom}"/>
+    <circle cx="38.2" cy="${hasShelter ? 35.6 : 33.4}" r="1.7" fill="${bgBottom}"/>
+    <!-- Wheels -->
+    <rect x="23.5" y="${hasShelter ? 39.4 : 37}" width="4" height="3.2" rx="1.2" fill="#ffffff"/>
+    <rect x="36.5" y="${hasShelter ? 39.4 : 37}" width="4" height="3.2" rx="1.2" fill="#ffffff"/>
+  </svg>`;
+}
+
+function registerBusStopIcons(map: maplibregl.Map): Promise<void> {
+  const iconSpecs: { id: string; svg: string }[] = [
+    {
+      id: "stop-oficial",
+      svg: buildBusStopPinSvg({
+        bgTop: "#2563eb",
+        bgBottom: "#1d4ed8",
+        ringColor: "#ffffff",
+      }),
+    },
+    {
+      id: "stop-oficial-shelter",
+      svg: buildBusStopPinSvg({
+        bgTop: "#1d4ed8",
+        bgBottom: "#1e3a8a",
+        ringColor: "#ffffff",
+        hasShelter: true,
+      }),
+    },
+    {
+      id: "stop-interior",
+      svg: buildBusStopPinSvg({
+        bgTop: "#10b981",
+        bgBottom: "#047857",
+        ringColor: "#ffffff",
+      }),
+    },
+    {
+      id: "stop-osm",
+      svg: buildBusStopPinSvg({
+        bgTop: "#06b6d4",
+        bgBottom: "#0e7490",
+        ringColor: "#ffffff",
+      }),
+    },
+    {
+      id: "stop-citizen",
+      svg: buildBusStopPinSvg({
+        bgTop: "#f59e0b",
+        bgBottom: "#b45309",
+        ringColor: "#ffffff",
+      }),
+    },
+    {
+      id: "stop-selected",
+      svg: buildBusStopPinSvg({
+        bgTop: "#0f172a",
+        bgBottom: "#020617",
+        ringColor: "#34d399",
+        accentColor: "#10b981",
+        isSelected: true,
+      }),
+    },
+  ];
+
+  return Promise.all(
+    iconSpecs.map(
+      ({ id, svg }) =>
+        new Promise<void>((resolve) => {
+          if (map.hasImage(id)) {
+            resolve();
+            return;
+          }
+          const img = new Image(64, 76);
+          img.onload = () => {
+            try {
+              if (!map.hasImage(id)) {
+                map.addImage(id, img, { pixelRatio: 2 });
+              }
+            } catch {
+              // Ignore if map unmounted mid-load
+            }
+            resolve();
+          };
+          img.onerror = () => resolve();
+          img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+        })
+    )
+  ).then(() => undefined);
+}
+
+/**
  * Renders a top-down 3D-perspective illustrated mini-bus SVG oriented upward (0° North).
  * Dimensions: 32x48 px (scaled up slightly when selected).
  */
@@ -327,7 +466,7 @@ export function RiveraMap({
         },
       });
 
-      // Native WebGL GeoJSON source & layers for transit stops (0px drift on zoom/pan)
+      // Native WebGL GeoJSON source & symbol layer for transit stops (0px drift on zoom/pan)
       map.addSource("rivera-stops", {
         type: "geojson",
         data: {
@@ -336,153 +475,91 @@ export function RiveraMap({
         },
       });
 
+      // Subtle ground pulse ring only for the currently selected stop
       map.addLayer({
         id: "rivera-stops-halo",
         type: "circle",
         source: "rivera-stops",
+        filter: ["==", ["get", "stopType"], "selected"],
         paint: {
-          "circle-radius": [
-            "match",
-            ["get", "stopType"],
-            "selected",
-            17,
-            "osm",
-            10.5,
-            "citizen",
-            10.5,
-            "interior",
-            12,
-            "oficial",
-            12,
-            11,
-          ],
-          "circle-color": [
-            "match",
-            ["get", "stopType"],
-            "selected",
-            "#0f172a",
-            "osm",
-            "#0891b2",
-            "citizen",
-            "#d97706",
-            "interior",
-            "#059669",
-            "oficial",
-            "#1d4ed8",
-            "#1d4ed8",
-          ],
-          "circle-opacity": [
-            "match",
-            ["get", "stopType"],
-            "selected",
-            0.28,
-            0.18,
-          ],
+          "circle-radius": 18,
+          "circle-color": "#10b981",
+          "circle-opacity": 0.25,
+          "circle-stroke-color": "#10b981",
+          "circle-stroke-width": 1.5,
+          "circle-stroke-opacity": 0.55,
         },
       });
 
-      map.addLayer({
-        id: "rivera-stops-circle",
-        type: "circle",
-        source: "rivera-stops",
-        paint: {
-          "circle-radius": [
-            "match",
-            ["get", "stopType"],
-            "selected",
-            10,
-            "osm",
-            6.5,
-            "citizen",
-            6.5,
-            "interior",
-            7.5,
-            "oficial",
-            7.5,
-            7.5,
-          ],
-          "circle-color": [
-            "match",
-            ["get", "stopType"],
-            "selected",
-            "#0f172a",
-            "osm",
-            "#0891b2",
-            "citizen",
-            "#d97706",
-            "interior",
-            "#059669",
-            "oficial",
-            "#1d4ed8",
-            "#1d4ed8",
-          ],
-          "circle-stroke-color": [
-            "match",
-            ["get", "stopType"],
-            "selected",
-            "#ffffff",
-            "osm",
-            "#e0f2fe",
-            "citizen",
-            "#fef3c7",
-            "interior",
-            "#ffffff",
-            "oficial",
-            "#ffffff",
-            "#ffffff",
-          ],
-          "circle-stroke-width": [
-            "match",
-            ["get", "stopType"],
-            "selected",
-            3.5,
-            "osm",
-            2,
-            "citizen",
-            2,
-            "interior",
-            2.5,
-            "oficial",
-            2.5,
-            2.5,
-          ],
-        },
-      });
+      void registerBusStopIcons(map).then(() => {
+        if (!mapRef.current || map.getLayer("rivera-stops-symbol")) return;
 
-      map.on("click", "rivera-stops-circle", (e) => {
-        const feature = e.features?.[0];
-        const stopId = feature?.properties?.id;
-        if (typeof stopId === "string" && stopId) {
-          onSelectStopRef.current(stopId);
-        }
-      });
+        map.addLayer({
+          id: "rivera-stops-symbol",
+          type: "symbol",
+          source: "rivera-stops",
+          layout: {
+            "icon-image": ["get", "iconId"],
+            "icon-anchor": "bottom",
+            "icon-allow-overlap": true,
+            "icon-ignore-placement": true,
+            "symbol-sort-key": [
+              "case",
+              ["==", ["get", "stopType"], "selected"],
+              100,
+              1,
+            ],
+            "icon-size": [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              10.5,
+              ["case", ["==", ["get", "stopType"], "selected"], 0.85, 0.52],
+              13,
+              ["case", ["==", ["get", "stopType"], "selected"], 1.05, 0.72],
+              15,
+              ["case", ["==", ["get", "stopType"], "selected"], 1.2, 0.9],
+              17,
+              ["case", ["==", ["get", "stopType"], "selected"], 1.32, 1.05],
+            ],
+          },
+        });
 
-      map.on("mouseenter", "rivera-stops-circle", (e) => {
-        map.getCanvas().style.cursor = "pointer";
-        const feature = e.features?.[0];
-        if (!feature || feature.geometry.type !== "Point") return;
-        const coords = feature.geometry.coordinates as [number, number];
-        const name = String(feature.properties?.name ?? "Parada");
-        const locality = String(feature.properties?.locality ?? "");
+        map.on("click", "rivera-stops-symbol", (e) => {
+          const feature = e.features?.[0];
+          const stopId = feature?.properties?.id;
+          if (typeof stopId === "string" && stopId) {
+            onSelectStopRef.current(stopId);
+          }
+        });
 
-        stopPopup
-          .setLngLat(coords)
-          .setHTML(
-            `<div style="font-family:system-ui,-apple-system,sans-serif;line-height:1.25;padding:1px 2px;">
-              <div style="font-size:12px;font-weight:700;color:#0f172a;">${escapeHtml(name)}</div>
-              ${
-                locality
-                  ? `<div style="font-size:11px;font-weight:500;color:#475569;margin-top:1px;">${escapeHtml(locality)}</div>`
-                  : ""
-              }
-            </div>`
-          )
-          .addTo(map);
-      });
+        map.on("mouseenter", "rivera-stops-symbol", (e) => {
+          map.getCanvas().style.cursor = "pointer";
+          const feature = e.features?.[0];
+          if (!feature || feature.geometry.type !== "Point") return;
+          const coords = feature.geometry.coordinates as [number, number];
+          const name = String(feature.properties?.name ?? "Parada");
+          const locality = String(feature.properties?.locality ?? "");
 
-      map.on("mouseleave", "rivera-stops-circle", () => {
-        map.getCanvas().style.cursor = "";
-        stopPopup.remove();
+          stopPopup
+            .setLngLat(coords)
+            .setHTML(
+              `<div style="font-family:system-ui,-apple-system,sans-serif;line-height:1.25;padding:1px 2px;">
+                <div style="font-size:12px;font-weight:700;color:#0f172a;">${escapeHtml(name)}</div>
+                ${
+                  locality
+                    ? `<div style="font-size:11px;font-weight:500;color:#475569;margin-top:1px;">${escapeHtml(locality)}</div>`
+                    : ""
+                }
+              </div>`
+            )
+            .addTo(map);
+        });
+
+        map.on("mouseleave", "rivera-stops-symbol", () => {
+          map.getCanvas().style.cursor = "";
+          stopPopup.remove();
+        });
       });
     });
 
@@ -586,6 +663,19 @@ export function RiveraMap({
             ? "interior"
             : "oficial";
 
+          const iconId =
+            stopType === "selected"
+              ? "stop-selected"
+              : stopType === "osm"
+              ? "stop-osm"
+              : stopType === "citizen"
+              ? "stop-citizen"
+              : stopType === "interior"
+              ? "stop-interior"
+              : stop.hasShelter
+              ? "stop-oficial-shelter"
+              : "stop-oficial";
+
           return {
             type: "Feature" as const,
             properties: {
@@ -593,6 +683,7 @@ export function RiveraMap({
               name: stop.name,
               locality: stop.locality,
               stopType,
+              iconId,
             },
             geometry: {
               type: "Point" as const,

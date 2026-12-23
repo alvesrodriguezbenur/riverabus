@@ -283,19 +283,129 @@ export default function RiveraBusPage() {
     };
   }, []);
 
-  // Snap route polylines to real streets & highways via /api/osrm-route
+  // Build a stable signature when stop coordinates change (e.g. after Supabase / geocoder loads)
+  const routeStopsCoordKey = useMemo(() => {
+    const supaCount = supabaseStops.length;
+    const geoCount = Object.keys(geocodedCoords).length;
+    const sample = supabaseStops[0]
+      ? `${supabaseStops[0].lat.toFixed(4)},${supabaseStops[0].lng.toFixed(4)}`
+      : "base";
+    return `${supaCount}-${geoCount}-${sample}`;
+  }, [supabaseStops, geocodedCoords]);
+
+  // Snap route polylines to real streets through each line's actual stop locations via /api/osrm-route
   useEffect(() => {
     let active = true;
+
+    const stopById = new Map<string, { lat: number; lng: number }>();
+    const supabaseById = new Map(supabaseStops.map((s) => [s.id, s]));
+    for (const s of RIVERA_STOPS) {
+      const localGeo = geocodedCoords[s.id];
+      const supaMatch = supabaseById.get(s.id);
+      if (localGeo && Number.isFinite(localGeo.lat) && Number.isFinite(localGeo.lng)) {
+        stopById.set(s.id, localGeo);
+      } else if (supaMatch && Number.isFinite(supaMatch.lat) && Number.isFinite(supaMatch.lng)) {
+        stopById.set(s.id, { lat: supaMatch.lat, lng: supaMatch.lng });
+      } else {
+        stopById.set(s.id, { lat: s.lat, lng: s.lng });
+      }
+    }
+
+    const buildWaypointsForLine = (line: TransitRoute): [number, number][] => {
+      const pts: { lat: number; lng: number }[] = [];
+      for (const st of line.stops) {
+        const p = stopById.get(st.stopId);
+        if (!p) continue;
+        // Skip extreme outliers far outside urban Rivera so route doesn't spike into fields
+        if (
+          p.lat < -30.972 ||
+          p.lat > -30.88 ||
+          p.lng < -55.605 ||
+          p.lng > -55.512
+        ) {
+          continue;
+        }
+        pts.push(p);
+      }
+
+      if (pts.length < 3) return line.coordinates;
+
+      // Deduplicate nearby stops (< 220m) so OSRM follows clean street corridors
+      const clusters: { lat: number; lng: number }[] = [];
+      for (const p of pts) {
+        const tooClose = clusters.some(
+          (c) => haversineMeters(c.lat, c.lng, p.lat, p.lng) < 220
+        );
+        if (!tooClose) clusters.push(p);
+      }
+
+      if (clusters.length < 3) return line.coordinates;
+
+      // Order stops into a continuous street chain starting near Centro (-30.903, -55.545)
+      const remaining = [...clusters];
+      let startIdx = 0;
+      let bestStartDist = Infinity;
+      remaining.forEach((p, idx) => {
+        const d = haversineMeters(-30.903, -55.545, p.lat, p.lng);
+        if (d < bestStartDist) {
+          bestStartDist = d;
+          startIdx = idx;
+        }
+      });
+
+      const ordered: { lat: number; lng: number }[] = [
+        remaining.splice(startIdx, 1)[0],
+      ];
+      while (remaining.length > 0) {
+        const last = ordered[ordered.length - 1];
+        let nearestIdx = 0;
+        let nearestDist = Infinity;
+        for (let i = 0; i < remaining.length; i++) {
+          const d = haversineMeters(
+            last.lat,
+            last.lng,
+            remaining[i].lat,
+            remaining[i].lng
+          );
+          if (d < nearestDist) {
+            nearestDist = d;
+            nearestIdx = i;
+          }
+        }
+        // Ignore isolated jumps > 3.5 km from the chain
+        const nextPt = remaining.splice(nearestIdx, 1)[0];
+        if (nearestDist <= 3500) {
+          ordered.push(nextPt);
+        }
+      }
+
+      if (ordered.length < 3) return line.coordinates;
+
+      // Sample up to 18 evenly distributed waypoints for fast OSRM routing
+      const MAX_WAYPOINTS = 18;
+      if (ordered.length <= MAX_WAYPOINTS) {
+        return ordered.map((p) => [p.lng, p.lat]);
+      }
+      const sampled: [number, number][] = [];
+      for (let i = 0; i < MAX_WAYPOINTS; i++) {
+        const idx = Math.round(
+          (i * (ordered.length - 1)) / (MAX_WAYPOINTS - 1)
+        );
+        sampled.push([ordered[idx].lng, ordered[idx].lat]);
+      }
+      return sampled;
+    };
 
     const snapRoutesToStreets = async () => {
       const results = await Promise.allSettled(
         RIVERA_ROUTES.map(async (line) => {
+          const waypoints = buildWaypointsForLine(line);
           const resp = await fetch("/api/osrm-route", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ coords: line.coordinates }),
+            body: JSON.stringify({ coords: waypoints }),
           });
-          if (!resp.ok) return line;
+          if (!resp.ok) return { ...line, coordinates: waypoints };
           const data = (await resp.json()) as {
             ok?: boolean;
             coordinates?: [number, number][];
@@ -307,7 +417,7 @@ export default function RiveraBusPage() {
           ) {
             return { ...line, coordinates: data.coordinates };
           }
-          return line;
+          return { ...line, coordinates: waypoints };
         })
       );
 
@@ -324,7 +434,7 @@ export default function RiveraBusPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [routeStopsCoordKey]);
 
   // Update simulated hybrid bus positions every 1.2 seconds (paired with 60 FPS map interpolation)
   useEffect(() => {
@@ -1010,7 +1120,7 @@ export default function RiveraBusPage() {
 
       {/* Active Single-Line Filter Banner (Floating on Map) */}
       {selectedLine && (
-        <div className="pointer-events-auto fixed top-[68px] md:top-[64px] left-3 right-3 md:left-[412px] md:right-auto z-20 flex items-center justify-between gap-2.5 px-3.5 py-2 rounded-2xl bg-slate-900/94 backdrop-blur-md text-white shadow-xl border border-white/15 max-w-xl">
+        <div className="pointer-events-auto fixed top-[68px] md:top-[64px] left-3 right-3 md:left-[412px] md:right-auto z-20 flex items-center justify-between gap-2.5 px-3.5 py-2 rounded-2xl bg-slate-900/95 backdrop-blur-md text-white shadow-xl border border-slate-700/80 max-w-xl">
           <div className="flex items-center gap-2.5 min-w-0">
             <span
               className="shrink-0 px-2.5 py-1 rounded-xl text-xs font-extrabold text-white shadow-sm"
