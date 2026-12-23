@@ -18,6 +18,7 @@ interface RiveraMapProps {
   selectedBusId: string | null;
   viewTarget: { center: [number, number]; zoom: number; nonce: number } | null;
   is3DMode?: boolean;
+  directionFilter?: "ambos" | "ida" | "vuelta";
   onSelectStop: (stopId: string) => void;
   onSelectBus: (busId: string) => void;
 }
@@ -385,6 +386,7 @@ export function RiveraMap({
   selectedBusId,
   viewTarget,
   is3DMode = true,
+  directionFilter = "ambos",
   onSelectStop,
   onSelectBus,
 }: RiveraMapProps) {
@@ -672,7 +674,7 @@ export function RiveraMap({
         const isHighlighted =
           highlightedRouteId === route.id || isSingleLineFocus;
 
-        if (route.coordinates.length >= 2) {
+        if (directionFilter !== "vuelta" && route.coordinates.length >= 2) {
           routeFeatures.push({
             type: "Feature",
             properties: {
@@ -692,11 +694,12 @@ export function RiveraMap({
         const returnCoords =
           route.returnCoordinates && route.returnCoordinates.length >= 2
             ? route.returnCoordinates
-            : isSingleLineFocus && route.coordinates.length >= 2
+            : (isSingleLineFocus || directionFilter === "vuelta") &&
+              route.coordinates.length >= 2
             ? [...route.coordinates].reverse()
             : null;
 
-        if (returnCoords) {
+        if (directionFilter !== "ida" && returnCoords) {
           routeFeatures.push({
             type: "Feature",
             properties: {
@@ -725,7 +728,7 @@ export function RiveraMap({
     } else {
       map.once("load", updateSource);
     }
-  }, [routes, selectedBusId, buses]);
+  }, [routes, selectedBusId, buses, directionFilter]);
 
   // Update GeoJSON stops layer whenever filtered stops or selected stop changes
   useEffect(() => {
