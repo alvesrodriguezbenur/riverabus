@@ -437,11 +437,56 @@ export default function RiveraBusPage() {
       return coords;
     };
 
+    const buildOrderedOfficialWaypoints = (
+      stopEntries: { stopId: string }[],
+      fallback: [number, number][]
+    ): [number, number][] => {
+      const pts: { lat: number; lng: number }[] = [];
+      for (const st of stopEntries) {
+        const p = stopById.get(st.stopId);
+        if (!p || !p.verified) continue;
+        if (
+          p.lat < -30.972 ||
+          p.lat > -30.88 ||
+          p.lng < -55.605 ||
+          p.lng > -55.512
+        ) {
+          continue;
+        }
+        // Avoid consecutive duplicates closer than 60m
+        const prev = pts[pts.length - 1];
+        if (prev && haversineMeters(prev.lat, prev.lng, p.lat, p.lng) < 60) {
+          continue;
+        }
+        pts.push({ lat: p.lat, lng: p.lng });
+      }
+      if (pts.length < 3) return fallback;
+      const MAX_WAYPOINTS = 22;
+      if (pts.length <= MAX_WAYPOINTS) {
+        return pts.map((p) => [p.lng, p.lat]);
+      }
+      const sampled: [number, number][] = [];
+      for (let i = 0; i < MAX_WAYPOINTS; i++) {
+        const idx = Math.round((i * (pts.length - 1)) / (MAX_WAYPOINTS - 1));
+        sampled.push([pts[idx].lng, pts[idx].lat]);
+      }
+      return sampled;
+    };
+
     const snapRoutesToStreets = async () => {
       const results = await Promise.allSettled(
         RIVERA_ROUTES.map(async (line) => {
-          const idaWaypoints = buildWaypointsForLine(line);
-          const vueltaWaypoints = [...idaWaypoints].reverse();
+          const hasOfficialReturn =
+            Array.isArray(line.returnStops) && line.returnStops.length >= 3;
+          const idaWaypoints = hasOfficialReturn
+            ? buildOrderedOfficialWaypoints(line.stops, line.coordinates)
+            : buildWaypointsForLine(line);
+          const vueltaWaypoints = hasOfficialReturn
+            ? buildOrderedOfficialWaypoints(
+                line.returnStops!,
+                [...idaWaypoints].reverse()
+              )
+            : [...idaWaypoints].reverse();
           const [idaCoords, vueltaCoords] = await Promise.all([
             fetchOsrmPath(idaWaypoints),
             fetchOsrmPath(vueltaWaypoints),
@@ -549,7 +594,13 @@ export default function RiveraBusPage() {
 
   const selectedLineStopIds = useMemo(() => {
     if (!selectedLine) return null;
-    return new Set(selectedLine.stops.map((st) => st.stopId));
+    const ids = new Set(selectedLine.stops.map((st) => st.stopId));
+    if (selectedLine.returnStops) {
+      for (const st of selectedLine.returnStops) {
+        ids.add(st.stopId);
+      }
+    }
+    return ids;
   }, [selectedLine]);
 
   const filteredRoutes = useMemo(() => {

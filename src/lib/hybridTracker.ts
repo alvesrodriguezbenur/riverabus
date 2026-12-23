@@ -149,8 +149,27 @@ function formatHHMM(date: Date): string {
 }
 
 /**
+ * Modulates linear progress [0..1] with gentle deceleration near each stop
+ * so the simulated bus slows down realistically to pick up passengers and accelerates smoothly.
+ */
+function applyRealisticStopDwell(rawProgress: number, stopCount: number): {
+  progress: number;
+  speedFactor: number;
+} {
+  const n = Math.max(4, Math.min(28, stopCount));
+  const phase = rawProgress * n;
+  // Gentle sinusoidal dwell (~22% speed modulation near each stop)
+  const modulated = rawProgress - Math.sin(phase * 2 * Math.PI) / (n * 2 * Math.PI) * 0.42;
+  const clamped = Math.max(0, Math.min(1, modulated));
+  // Derivative gives instantaneous speed factor (0.58 near stops .. 1.42 between stops)
+  const speedFactor = 1 - 0.42 * Math.cos(phase * 2 * Math.PI);
+  return { progress: clamped, speedFactor };
+}
+
+/**
  * Generates live & estimated active buses along every RiveraBus route.
- * Uses deterministic smooth motion seeded by current timestamp so buses glide realistically.
+ * Uses realistic real-time pacing synchronized to the Uruguay clock (UTC-3)
+ * so each bus takes its actual scheduled duration (e.g. 30 minutes for Línea 1 Mandubí).
  */
 export function getSimulatedActiveBuses(
   timestampMs: number,
@@ -158,53 +177,82 @@ export function getSimulatedActiveBuses(
 ): ActiveBus[] {
   const buses: ActiveBus[] = [];
 
+  // Current minutes since midnight in Uruguay time (UTC-3)
+  const uyNowMs = timestampMs - 3 * 60 * 60 * 1000;
+  const uyDate = new Date(uyNowMs);
+  const uySecondsOfDay =
+    uyDate.getUTCHours() * 3600 +
+    uyDate.getUTCMinutes() * 60 +
+    uyDate.getUTCSeconds() +
+    uyDate.getUTCMilliseconds() / 1000;
+
   routes.forEach((route, routeIdx) => {
-    // Urban routes have 2 buses simultaneously (ida + vuelta); rural/inter have 1-2 active units
+    // Urban routes run 2 simultaneous units (Ida + Vuelta, matching Micro Ltda. coche 1 & coche 2)
     const unitsCount = route.category === "urbano" ? 2 : 1;
+    const realDurationSec = Math.max(1200, (route.durationMinutes || 30) * 60);
 
     for (let u = 0; u < unitsCount; u++) {
       const direction: "ida" | "vuelta" = u === 0 ? "ida" : "vuelta";
-      const cycleSeconds =
-        route.category === "urbano"
-          ? 240
-          : route.category === "suburbano"
-          ? 260
-          : 480;
 
-      const phaseOffset = (routeIdx * 0.19 + u * 0.48) % 1;
-      const rawProgress =
-        ((timestampMs / 1000 / cycleSeconds + phaseOffset) % 1 + 1) % 1;
+      // Synchronize to real clock (for Mandubí: departures at :30 every hour, 30 min trip -> progress 0..1 from :30 to :00, or continuous 30-min cycle)
+      const isMandubi = route.id === "micro-l1";
+      let rawProgress: number;
+      if (isMandubi) {
+        // Real 30-minute trips starting at :30 and :00 (coche 1 & coche 2)
+        const offsetSec = u === 0 ? 0 : 120; // Slight natural 2-min traffic offset between coche 1 & 2
+        rawProgress =
+          (((uySecondsOfDay - 1800 + offsetSec) % realDurationSec) +
+            realDurationSec) %
+          realDurationSec /
+          realDurationSec;
+      } else {
+        const phaseOffset = (routeIdx * 0.17 + u * 0.47) % 1;
+        rawProgress =
+          (((uySecondsOfDay / realDurationSec + phaseOffset) % 1) + 1) % 1;
+      }
 
       const orderedCoords =
         direction === "ida"
           ? route.coordinates
+          : route.returnCoordinates && route.returnCoordinates.length >= 2
+          ? route.returnCoordinates
           : [...route.coordinates].reverse();
+
+      const orderedStops =
+        direction === "ida"
+          ? route.stops
+          : route.returnStops && route.returnStops.length >= 2
+          ? route.returnStops
+          : [...route.stops].reverse();
+
+      const { progress: smoothProgress, speedFactor } = applyRealisticStopDwell(
+        rawProgress,
+        orderedStops.length
+      );
 
       const { lat, lng, bearing } = interpolatePolyline(
         orderedCoords,
-        rawProgress
+        smoothProgress
       );
-
-      // Determine next stop along the route
-      const orderedStops =
-        direction === "ida" ? route.stops : [...route.stops].reverse();
 
       const totalRouteMinutes = Math.max(
         10,
-        route.stops[route.stops.length - 1]?.offsetMinutes || route.durationMinutes
+        route.durationMinutes ||
+          orderedStops[orderedStops.length - 1]?.offsetMinutes ||
+          30
       );
-      const elapsedMinutes = rawProgress * totalRouteMinutes;
+      const elapsedMinutes = smoothProgress * totalRouteMinutes;
 
       let nextStopEntry = orderedStops[orderedStops.length - 1];
       let etaToNextStopMin = 2;
 
       for (const st of orderedStops) {
         const stopProgressMinutes =
-          direction === "ida"
+          direction === "ida" || (route.returnStops && route.returnStops.length >= 2)
             ? st.offsetMinutes
             : totalRouteMinutes - st.offsetMinutes;
 
-        if (stopProgressMinutes >= elapsedMinutes - 0.5) {
+        if (stopProgressMinutes >= elapsedMinutes - 0.3) {
           nextStopEntry = st;
           etaToNextStopMin = Math.max(
             1,
@@ -216,28 +264,21 @@ export function getSimulatedActiveBuses(
 
       const nextStopObj = getStopById(nextStopEntry.stopId);
 
-      // Vary second urban unit tracking source so all 4 hybrid tiers are visible on the map
-      let trackingSource: TrackingSource = route.defaultTrackingSource;
-      if (u === 1 && route.id === "linea-1") {
-        trackingSource = "app_chofer";
-      } else if (u === 1 && route.id === "linea-2") {
-        trackingSource = "crowdsourcing";
-      } else if (u === 1 && route.id === "linea-3") {
-        trackingSource = "estimado_horario";
-      }
+      const trackingSource: TrackingSource = route.defaultTrackingSource;
 
+      // Realistic urban bus speed in Rivera (~14-28 km/h depending on stops/traffic)
       const baseSpeed =
         route.category === "urbano"
-          ? 26
+          ? 22
           : route.category === "suburbano"
-          ? 34
+          ? 30
           : route.category === "rural_interior"
-          ? 64
-          : 78;
-      const speedJitter = Math.round(
-        Math.sin(timestampMs / 4000 + routeIdx + u) * 5
+          ? 60
+          : 74;
+      const speedKmh = Math.max(
+        6,
+        Math.round(baseSpeed * speedFactor)
       );
-      const speedKmh = Math.max(14, baseSpeed + speedJitter);
 
       const lastUpdatedLabel =
         trackingSource === "gps_oficial"
@@ -246,6 +287,8 @@ export function getSimulatedActiveBuses(
           ? "Hace 12 seg"
           : trackingSource === "crowdsourcing"
           ? "Reportado hace 2 min"
+          : isMandubi
+          ? `Horario oficial (${u === 0 ? "Coche 2 Ida" : "Coche 1 Vuelta"})`
           : "Calculado por horario oficial";
 
       buses.push({
@@ -345,12 +388,15 @@ export function getStopArrivals(
 
   // 2. Simulated / scheduled arrivals for routes serving this stop
   routes.forEach((route) => {
-    const stopOffset = route.stops.find((s) => s.stopId === stopId);
-    if (!stopOffset) return;
+    const idaOffset = route.stops.find((s) => s.stopId === stopId);
+    const vueltaOffset = route.returnStops?.find((s) => s.stopId === stopId);
+    if (!idaOffset && !vueltaOffset) return;
 
     const totalDuration = Math.max(
       15,
-      route.stops[route.stops.length - 1]?.offsetMinutes || route.durationMinutes
+      route.durationMinutes ||
+        route.stops[route.stops.length - 1]?.offsetMinutes ||
+        30
     );
 
     const matchingBuses = activeBuses.filter(
@@ -358,11 +404,18 @@ export function getStopArrivals(
     );
 
     matchingBuses.forEach((bus) => {
+      let targetMinute: number | null = null;
+      if (bus.direction === "ida") {
+        targetMinute = idaOffset ? idaOffset.offsetMinutes : null;
+      } else if (route.returnStops && route.returnStops.length > 0) {
+        targetMinute = vueltaOffset ? vueltaOffset.offsetMinutes : null;
+      } else if (idaOffset) {
+        targetMinute = totalDuration - idaOffset.offsetMinutes;
+      }
+
+      if (targetMinute === null) return;
+
       const busMinute = bus.progress * totalDuration;
-      const targetMinute =
-        bus.direction === "ida"
-          ? stopOffset.offsetMinutes
-          : totalDuration - stopOffset.offsetMinutes;
 
       let etaMinutes: number;
       if (targetMinute >= busMinute) {

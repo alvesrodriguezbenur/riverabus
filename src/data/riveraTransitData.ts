@@ -50,6 +50,8 @@ export interface TransitRoute {
   /** Optional GeoJSON LineString coordinates (Vuelta / return path): [lng, lat] */
   returnCoordinates?: [number, number][];
   stops: RouteStopOffset[];
+  /** Optional official ordered stops for the Vuelta (return) direction */
+  returnStops?: RouteStopOffset[];
   notes?: string;
 }
 
@@ -4463,256 +4465,88 @@ export const RIVERA_ROUTES: TransitRoute[] = [
   {
     "id": "micro-l1",
     "code": "L1",
-    "name": "Línea 1: Mandubi",
+    "name": "Línea 1: Mandubí",
     "operator": "Micro Ltda. Rivera",
     "category": "urbano",
     "color": "#2563eb",
     "origin": "Centro",
-    "destination": "Mandubi",
+    "destination": "Mandubí",
     "frequencyMinutes": 30,
     "durationMinutes": 30,
-    "firstDeparture": "00:00",
+    "firstDeparture": "06:30",
     "lastDeparture": "23:30",
     "departures": [
-      "00:00",
-      "06:30",
-      "07:00",
-      "07:30",
-      "08:00",
-      "08:30",
-      "09:00",
-      "09:30",
-      "10:00",
-      "10:30",
-      "11:00",
-      "11:30",
-      "12:00",
-      "12:30",
-      "13:00",
-      "13:30",
-      "14:00",
-      "14:30",
-      "15:00",
-      "15:30",
-      "16:00",
-      "16:30",
-      "17:00",
-      "17:30",
-      "18:00",
-      "18:30",
-      "19:00",
-      "19:30",
-      "20:00",
-      "20:30",
-      "21:00",
-      "21:30",
-      "22:00",
-      "22:30",
-      "23:00",
-      "23:30"
+      "06:30", "07:00", "07:30", "08:00", "08:30", "09:00",
+      "09:30", "10:00", "10:30", "11:00", "11:30", "12:00",
+      "12:30", "13:00", "13:30", "14:00", "14:30", "15:00",
+      "15:30", "16:00", "16:30", "17:00", "17:30", "18:00",
+      "18:30", "19:00", "19:30", "20:00", "20:30", "21:00",
+      "21:30", "22:00", "22:30", "23:00", "23:30"
     ],
     "defaultTrackingSource": "estimado_horario",
     "coordinates": [
-      [
-        -55.5472,
-        -30.9024
-      ],
-      [
-        -55.5435,
-        -30.9045
-      ],
-      [
-        -55.551,
-        -30.9095
-      ],
-      [
-        -55.5585,
-        -30.9145
-      ],
-      [
-        -55.566,
-        -30.9185
-      ],
-      [
-        -55.572,
-        -30.9225
-      ]
+      [-55.5446, -30.9008],
+      [-55.5458, -30.9035],
+      [-55.5490, -30.9065],
+      [-55.5515, -30.9125],
+      [-55.5475, -30.9225],
+      [-55.5495, -30.9355],
+      [-55.5625, -30.9465]
     ],
     "stops": [
-      {
-        "stopId": "punto-centro",
-        "offsetMinutes": 0
-      },
-      {
-        "stopId": "ceballos-sarandi-r9181",
-        "offsetMinutes": 1
-      },
-      {
-        "stopId": "agraciada-f-a-de-figueroa-r9191",
-        "offsetMinutes": 1
-      },
-      {
-        "stopId": "paul-harris-ceballos-r9192",
-        "offsetMinutes": 2
-      },
-      {
-        "stopId": "ceballos-dr-g-anolles-r9193",
-        "offsetMinutes": 3
-      },
-      {
-        "stopId": "ituzaingo-f-a-de-figueroa-r9196",
-        "offsetMinutes": 4
-      },
-      {
-        "stopId": "ituzaingo-monsenor-vera-r9212",
-        "offsetMinutes": 4
-      },
-      {
-        "stopId": "agraciada-j-e-rodo-r9215",
-        "offsetMinutes": 5
-      },
-      {
-        "stopId": "ituzaingo-f-sanchez-r9230",
-        "offsetMinutes": 6
-      },
-      {
-        "stopId": "ituzaingo-gral-j-a-lavalleja-r9239",
-        "offsetMinutes": 6
-      },
-      {
-        "stopId": "plaza-flores-r9241",
-        "offsetMinutes": 7
-      },
-      {
-        "stopId": "casa-de-la-cultura-r9259",
-        "offsetMinutes": 8
-      },
-      {
-        "stopId": "agraciada-brasil-r9227",
-        "offsetMinutes": 9
-      },
-      {
-        "stopId": "ituzaingo-pte-viera-r9262",
-        "offsetMinutes": 9
-      },
-      {
-        "stopId": "pdte-viera-j-b-y-ordonez-r9277",
-        "offsetMinutes": 10
-      },
-      {
-        "stopId": "punto-mandubi",
-        "offsetMinutes": 11
-      },
-      {
-        "stopId": "parada-r67-r67",
-        "offsetMinutes": 11
-      },
-      {
-        "stopId": "pdte-viera-dr-l-guadalupe-r9274",
-        "offsetMinutes": 12
-      },
-      {
-        "stopId": "pdte-viera-olmedo-r9288",
-        "offsetMinutes": 13
-      },
-      {
-        "stopId": "l-a-de-herrera-pdte-viera-r9292",
-        "offsetMinutes": 14
-      },
-      {
-        "stopId": "l-a-de-herrera-25-de-agosto-r9296",
-        "offsetMinutes": 14
-      },
-      {
-        "stopId": "l-a-de-herrera-misiones-r9303",
-        "offsetMinutes": 15
-      },
-      {
-        "stopId": "escuela-n-44-r9312",
-        "offsetMinutes": 16
-      },
-      {
-        "stopId": "l-a-de-herrera-w-rodriguez-r9316",
-        "offsetMinutes": 16
-      },
-      {
-        "stopId": "j-sosa-c-m-damboriarena-r9321",
-        "offsetMinutes": 17
-      },
-      {
-        "stopId": "j-sosa-e-p-sosa-r9327",
-        "offsetMinutes": 18
-      },
-      {
-        "stopId": "f-serralta-ecobar-r9336",
-        "offsetMinutes": 19
-      },
-      {
-        "stopId": "f-serralta-r-quepfert-r9338",
-        "offsetMinutes": 19
-      },
-      {
-        "stopId": "j-escobar-a-l-fernandez-r9339",
-        "offsetMinutes": 20
-      },
-      {
-        "stopId": "cnel-n-escobar-a-lavin-r9340",
-        "offsetMinutes": 21
-      },
-      {
-        "stopId": "instrucciones-del-ano-xiii-g-machado-r9344",
-        "offsetMinutes": 21
-      },
-      {
-        "stopId": "j-escobar-e-compte-r9345",
-        "offsetMinutes": 22
-      },
-      {
-        "stopId": "j-escobar-tupambae-r9347",
-        "offsetMinutes": 23
-      },
-      {
-        "stopId": "f-serralta-m-garragorry-r9348",
-        "offsetMinutes": 24
-      },
-      {
-        "stopId": "g-machado-ramon-ocano-r9350",
-        "offsetMinutes": 24
-      },
-      {
-        "stopId": "f-serralta-s-queirolo-r9352",
-        "offsetMinutes": 25
-      },
-      {
-        "stopId": "f-serralta-j-lupi-r9353",
-        "offsetMinutes": 26
-      },
-      {
-        "stopId": "f-serralta-j-lupi-r9355",
-        "offsetMinutes": 26
-      },
-      {
-        "stopId": "f-serralta-n-suarez-r9358",
-        "offsetMinutes": 27
-      },
-      {
-        "stopId": "f-serralta-j-torres-r9361",
-        "offsetMinutes": 28
-      },
-      {
-        "stopId": "f-serralta-g-dutra-r9366",
-        "offsetMinutes": 29
-      },
-      {
-        "stopId": "f-serralta-g-dutra-r9367",
-        "offsetMinutes": 29
-      },
-      {
-        "stopId": "f-serralta-r-seinswels-r9375",
-        "offsetMinutes": 30
-      }
+      { "stopId": "paul-harris-ceballos-r9192", "offsetMinutes": 0 },
+      { "stopId": "ceballos-dr-g-anolles-r9193", "offsetMinutes": 1 },
+      { "stopId": "ceballos-sarandi-r9181", "offsetMinutes": 2 },
+      { "stopId": "agraciada-f-a-de-figueroa-r9191", "offsetMinutes": 4 },
+      { "stopId": "agraciada-j-e-rodo-r9215", "offsetMinutes": 5 },
+      { "stopId": "agraciada-brasil-r9227", "offsetMinutes": 6 },
+      { "stopId": "plaza-flores-r9241", "offsetMinutes": 7 },
+      { "stopId": "casa-de-la-cultura-r9259", "offsetMinutes": 8 },
+      { "stopId": "ituzaingo-pte-viera-r9262", "offsetMinutes": 10 },
+      { "stopId": "pdte-viera-dr-l-guadalupe-r9274", "offsetMinutes": 11 },
+      { "stopId": "pdte-viera-j-b-y-ordonez-r9277", "offsetMinutes": 12 },
+      { "stopId": "pdte-viera-olmedo-r9288", "offsetMinutes": 13 },
+      { "stopId": "l-a-de-herrera-25-de-agosto-r9296", "offsetMinutes": 14 },
+      { "stopId": "escuela-n-44-r9312", "offsetMinutes": 16 },
+      { "stopId": "j-sosa-c-m-damboriarena-r9321", "offsetMinutes": 17 },
+      { "stopId": "instrucciones-del-ano-xiii-g-machado-r9344", "offsetMinutes": 18 },
+      { "stopId": "j-escobar-tupambae-r9347", "offsetMinutes": 19 },
+      { "stopId": "j-escobar-e-compte-r9345", "offsetMinutes": 20 },
+      { "stopId": "cnel-n-escobar-a-lavin-r9340", "offsetMinutes": 22 },
+      { "stopId": "f-serralta-ecobar-r9336", "offsetMinutes": 23 },
+      { "stopId": "f-serralta-r-quepfert-r9338", "offsetMinutes": 24 },
+      { "stopId": "f-serralta-m-garragorry-r9348", "offsetMinutes": 25 },
+      { "stopId": "f-serralta-j-lupi-r9353", "offsetMinutes": 26 },
+      { "stopId": "f-serralta-n-suarez-r9358", "offsetMinutes": 28 },
+      { "stopId": "f-serralta-j-torres-r9361", "offsetMinutes": 29 },
+      { "stopId": "f-serralta-g-dutra-r9366", "offsetMinutes": 30 }
     ],
-    "notes": "Pasa por Paso de Castro • Horario Micro Ltda. Rivera"
+    "returnStops": [
+      { "stopId": "f-serralta-r-seinswels-r9375", "offsetMinutes": 0 },
+      { "stopId": "f-serralta-g-dutra-r9366", "offsetMinutes": 1 },
+      { "stopId": "f-serralta-j-lupi-r9353", "offsetMinutes": 3 },
+      { "stopId": "f-serralta-s-queirolo-r9352", "offsetMinutes": 4 },
+      { "stopId": "parada-r67-r67", "offsetMinutes": 5 },
+      { "stopId": "f-serralta-ecobar-r9336", "offsetMinutes": 7 },
+      { "stopId": "j-escobar-a-l-fernandez-r9339", "offsetMinutes": 8 },
+      { "stopId": "j-escobar-e-compte-r9345", "offsetMinutes": 9 },
+      { "stopId": "j-escobar-tupambae-r9347", "offsetMinutes": 11 },
+      { "stopId": "g-machado-ramon-ocano-r9350", "offsetMinutes": 12 },
+      { "stopId": "j-sosa-e-p-sosa-r9327", "offsetMinutes": 14 },
+      { "stopId": "j-sosa-c-m-damboriarena-r9321", "offsetMinutes": 15 },
+      { "stopId": "l-a-de-herrera-w-rodriguez-r9316", "offsetMinutes": 16 },
+      { "stopId": "l-a-de-herrera-misiones-r9303", "offsetMinutes": 18 },
+      { "stopId": "l-a-de-herrera-pdte-viera-r9292", "offsetMinutes": 19 },
+      { "stopId": "pdte-viera-j-b-y-ordonez-r9277", "offsetMinutes": 20 },
+      { "stopId": "pdte-viera-dr-l-guadalupe-r9274", "offsetMinutes": 22 },
+      { "stopId": "ituzaingo-pte-viera-r9262", "offsetMinutes": 23 },
+      { "stopId": "ituzaingo-gral-j-a-lavalleja-r9239", "offsetMinutes": 25 },
+      { "stopId": "ituzaingo-f-sanchez-r9230", "offsetMinutes": 26 },
+      { "stopId": "ituzaingo-monsenor-vera-r9212", "offsetMinutes": 27 },
+      { "stopId": "ituzaingo-f-a-de-figueroa-r9196", "offsetMinutes": 29 },
+      { "stopId": "ceballos-sarandi-r9181", "offsetMinutes": 30 }
+    ],
+    "notes": "Recorrido oficial Micro Ltda. (vigente 2025/2026) · Ida (26 paradas): P. Harris, Ceballos, Agraciada, P. Viera, L. A. de Herrera, M. Oribe, Guido Machado Brum, Escobar, Serralta (Plaza) · Vuelta (23 paradas): Serralta, Escobar, Guido Machado Brum, M. Oribe, L. A. de Herrera, P. Viera, Ituzaingó, Treinta y Tres Orientales, P. Harris"
   },
   {
     "id": "micro-l2",
