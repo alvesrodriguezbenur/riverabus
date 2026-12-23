@@ -180,6 +180,7 @@ export default function RiveraBusPage() {
   );
   const [selectedStopId, setSelectedStopId] = useState<string | null>(null);
   const [selectedBusId, setSelectedBusId] = useState<string | null>(null);
+  const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [mobileSheetExpanded, setMobileSheetExpanded] = useState(true);
   const [activePreset, setActivePreset] = useState<"ciudad" | "departamento">(
@@ -406,7 +407,20 @@ export default function RiveraBusPage() {
     return cat === categoryFilter;
   };
 
+  const selectedLine = useMemo(
+    () => snappedLines.find((r) => r.id === selectedLineId) ?? null,
+    [snappedLines, selectedLineId]
+  );
+
+  const selectedLineStopIds = useMemo(() => {
+    if (!selectedLine) return null;
+    return new Set(selectedLine.stops.map((st) => st.stopId));
+  }, [selectedLine]);
+
   const filteredRoutes = useMemo(() => {
+    if (selectedLine) {
+      return [selectedLine];
+    }
     const q = searchQuery.trim().toLowerCase();
     return snappedLines.filter((r) => {
       if (!matchesFilter(r.category)) return false;
@@ -418,13 +432,17 @@ export default function RiveraBusPage() {
         r.destination.toLowerCase().includes(q)
       );
     });
-  }, [snappedLines, categoryFilter, searchQuery]);
+  }, [snappedLines, selectedLine, categoryFilter, searchQuery]);
 
   const filteredStops = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return allStops.filter((s) => {
-      const hasMatchingCat = s.categories.some((c) => matchesFilter(c));
-      if (!hasMatchingCat) return false;
+      if (selectedLineStopIds) {
+        if (!selectedLineStopIds.has(s.id)) return false;
+      } else {
+        const hasMatchingCat = s.categories.some((c) => matchesFilter(c));
+        if (!hasMatchingCat) return false;
+      }
       if (!q) return true;
       return (
         s.name.toLowerCase().includes(q) ||
@@ -432,12 +450,18 @@ export default function RiveraBusPage() {
         (s.landmarks?.toLowerCase().includes(q) ?? false)
       );
     });
-  }, [allStops, categoryFilter, searchQuery]);
+  }, [allStops, selectedLineStopIds, categoryFilter, searchQuery]);
 
   const filteredBuses = useMemo(() => {
     const routeIds = new Set(filteredRoutes.map((r) => r.id));
     const q = searchQuery.trim().toLowerCase();
     return activeBuses.filter((b) => {
+      if (selectedLine) {
+        return (
+          b.routeId === selectedLine.id ||
+          b.routeCode.toLowerCase() === selectedLine.code.toLowerCase()
+        );
+      }
       if (routeIds.has(b.routeId)) return true;
       // Keep live real buses even if their line_id is custom, as long as filter/search matches
       if (b.id.startsWith("live-") && matchesFilter(b.category)) {
@@ -451,7 +475,7 @@ export default function RiveraBusPage() {
       }
       return false;
     });
-  }, [activeBuses, filteredRoutes, categoryFilter, searchQuery]);
+  }, [activeBuses, filteredRoutes, selectedLine, categoryFilter, searchQuery]);
 
   const selectedStop = useMemo(
     () => allStops.find((s) => s.id === selectedStopId) ?? null,
@@ -481,6 +505,86 @@ export default function RiveraBusPage() {
       // Ignore history API errors in restricted environments
     }
   };
+
+  const updateLineaUrl = (lineId: string | null) => {
+    if (typeof window === "undefined") return;
+    try {
+      const url = new URL(window.location.href);
+      if (lineId) {
+        url.searchParams.set("linea", lineId);
+      } else {
+        url.searchParams.delete("linea");
+      }
+      window.history.replaceState(
+        {},
+        "",
+        `${url.pathname}${url.search}${url.hash}`
+      );
+    } catch {
+      // Ignore history API errors in restricted environments
+    }
+  };
+
+  const handleSelectLine = (lineId: string | null) => {
+    const nextId = lineId && lineId === selectedLineId ? null : lineId;
+    setSelectedLineId(nextId);
+    updateLineaUrl(nextId);
+
+    if (!nextId) return;
+
+    const targetRoute = snappedLines.find((r) => r.id === nextId);
+    if (!targetRoute) return;
+
+    // Clear selected stop/bus if they don't belong to the newly filtered line
+    const routeStopSet = new Set(targetRoute.stops.map((st) => st.stopId));
+    if (selectedStopId && !routeStopSet.has(selectedStopId)) {
+      setSelectedStopId(null);
+      updateParadaUrl(null);
+    }
+    if (selectedBus && selectedBus.routeId !== targetRoute.id) {
+      setSelectedBusId(null);
+    }
+
+    // Center camera smoothly on the selected line's bounding box midpoint
+    if (targetRoute.coordinates.length > 0) {
+      let minLng = Infinity;
+      let maxLng = -Infinity;
+      let minLat = Infinity;
+      let maxLat = -Infinity;
+      for (const [lng, lat] of targetRoute.coordinates) {
+        if (lng < minLng) minLng = lng;
+        if (lng > maxLng) maxLng = lng;
+        if (lat < minLat) minLat = lat;
+        if (lat > maxLat) maxLat = lat;
+      }
+      const centerLng = (minLng + maxLng) / 2;
+      const centerLat = (minLat + maxLat) / 2;
+      const span = Math.max(maxLat - minLat, maxLng - minLng);
+      const zoom = span > 0.08 ? 12.2 : span > 0.045 ? 12.8 : 13.4;
+      setViewTarget({
+        center: [centerLng, centerLat],
+        zoom,
+        nonce: Date.now(),
+      });
+    }
+  };
+
+  // Support direct link ?linea=<id|code> on mount
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const rawLine = params.get("linea")?.trim().toLowerCase();
+    if (!rawLine) return;
+    const matched = RIVERA_ROUTES.find(
+      (r) =>
+        r.id.toLowerCase() === rawLine ||
+        r.code.toLowerCase() === rawLine ||
+        r.code.toLowerCase().replace(/^l/, "") === rawLine
+    );
+    if (matched) {
+      setSelectedLineId(matched.id);
+    }
+  }, []);
 
   // Support direct link ?parada=<id> (waits until matching stop is loaded from Supabase if needed)
   useEffect(() => {
@@ -904,6 +1008,38 @@ export default function RiveraBusPage() {
         </div>
       </header>
 
+      {/* Active Single-Line Filter Banner (Floating on Map) */}
+      {selectedLine && (
+        <div className="pointer-events-auto fixed top-[68px] md:top-[64px] left-3 right-3 md:left-[412px] md:right-auto z-20 flex items-center justify-between gap-2.5 px-3.5 py-2 rounded-2xl bg-slate-900/94 backdrop-blur-md text-white shadow-xl border border-white/15 max-w-xl">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span
+              className="shrink-0 px-2.5 py-1 rounded-xl text-xs font-extrabold text-white shadow-sm"
+              style={{ backgroundColor: selectedLine.color }}
+            >
+              {selectedLine.code}
+            </span>
+            <div className="min-w-0 leading-tight">
+              <p className="text-xs sm:text-sm font-extrabold truncate">
+                {selectedLine.name}
+              </p>
+              <p className="text-[11px] text-slate-300 font-medium truncate">
+                {filteredStops.length}{" "}
+                {lang === "es" ? "paradas" : "paradas"} ·{" "}
+                {selectedLine.firstDeparture}–{selectedLine.lastDeparture}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleSelectLine(null)}
+            className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold transition-colors"
+          >
+            <X className="w-3.5 h-3.5" />
+            <span>{lang === "es" ? "Ver todas" : "Ver todas"}</span>
+          </button>
+        </div>
+      )}
+
       {/* Signal Legend Pill (Desktop Bottom-Center) */}
       <div className="hidden md:flex fixed bottom-4 left-[416px] z-10 items-center gap-3 px-3.5 py-2 rounded-2xl bg-white/90 backdrop-blur-md border border-slate-200 shadow-md text-[11px] font-semibold text-slate-700">
         {(
@@ -1106,6 +1242,8 @@ export default function RiveraBusPage() {
                       key={tab.id}
                       type="button"
                       onClick={() => {
+                        setSelectedLineId(null);
+                        updateLineaUrl(null);
                         setCategoryFilter(tab.id);
                         if (tab.id === "rural_interior") {
                           handleCameraPreset("departamento");
@@ -1114,7 +1252,7 @@ export default function RiveraBusPage() {
                         }
                       }}
                       className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
-                        active
+                        active && !selectedLineId
                           ? "bg-slate-900 text-white shadow-sm"
                           : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                       }`}
@@ -1123,6 +1261,79 @@ export default function RiveraBusPage() {
                     </button>
                   );
                 })}
+              </div>
+
+              {/* Single-Line Map Filter Chips */}
+              <div className="mt-2">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    {lang === "es"
+                      ? "Ver solo una línea en el mapa"
+                      : "Ver apenas uma linha no mapa"}
+                  </span>
+                  {selectedLineId && (
+                    <button
+                      type="button"
+                      onClick={() => handleSelectLine(null)}
+                      className="text-[11px] font-bold text-blue-600 hover:text-blue-800"
+                    >
+                      {lang === "es" ? "Ver todas" : "Ver todas"}
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectLine(null)}
+                    className={`shrink-0 px-2.5 py-1.5 rounded-xl text-xs font-extrabold border transition-all ${
+                      !selectedLineId
+                        ? "bg-slate-900 text-white border-slate-900 shadow-sm"
+                        : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100"
+                    }`}
+                  >
+                    {lang === "es"
+                      ? `Todas (${snappedLines.length})`
+                      : `Todas (${snappedLines.length})`}
+                  </button>
+                  {snappedLines.map((line) => {
+                    const isActive = selectedLineId === line.id;
+                    const shortLabel = line.name.includes(":")
+                      ? line.name.split(":")[1].trim()
+                      : line.destination;
+                    return (
+                      <button
+                        key={line.id}
+                        type="button"
+                        onClick={() => handleSelectLine(line.id)}
+                        title={line.name}
+                        className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                          isActive
+                            ? "text-white shadow-md scale-[1.02]"
+                            : "bg-white text-slate-800 border-slate-200 hover:border-slate-400"
+                        }`}
+                        style={
+                          isActive
+                            ? {
+                                backgroundColor: line.color,
+                                borderColor: line.color,
+                              }
+                            : undefined
+                        }
+                      >
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{
+                            backgroundColor: isActive ? "#ffffff" : line.color,
+                          }}
+                        />
+                        <span className="font-extrabold">{line.code}</span>
+                        <span className="max-w-[110px] truncate opacity-90">
+                          {shortLabel}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* Offline Queue Notice if any */}
