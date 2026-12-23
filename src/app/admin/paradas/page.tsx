@@ -345,6 +345,7 @@ export default function AdminParadasPage() {
   const [importingOsm, setImportingOsm] = useState(false);
   const [importingIdr, setImportingIdr] = useState(false);
   const [geocodingMicro, setGeocodingMicro] = useState(false);
+  const [pickerRefreshKey, setPickerRefreshKey] = useState(0);
   const [importFeedback, setImportFeedback] = useState<{
     type: "success" | "info" | "error";
     message: string;
@@ -926,6 +927,7 @@ export default function AdminParadasPage() {
         });
       }
       saveGeocodedStopCoords(coordMap);
+      setPickerRefreshKey((k) => k + 1);
 
       // 2. Persist in Supabase `public.stops` so all neighbors see ONLY verified real street corners
       const supaRes = await batchUpdateStopCoordsInSupabase(supaPayload);
@@ -934,17 +936,23 @@ export default function AdminParadasPage() {
       const stats = data.stats ?? {
         total: data.results.length,
         exactCorners: 0,
+        exactPois: 0,
         streetMatches: 0,
         snappedToNearestRoad: 0,
       };
       const pendingManual =
         stats.total - stats.exactCorners;
+      const poiNote =
+        (stats as { exactPois?: number }).exactPois &&
+        (stats as { exactPois?: number }).exactPois! > 0
+          ? ` (incluye ${(stats as { exactPois?: number }).exactPois} escuelas/liceos/plazas/lugares reales)`
+          : "";
 
       const cloudNote = supaRes.error
         ? ` (guardado local; ejecutá 005_verified_stops_rpc.sql en Supabase: ${supaRes.error})`
         : ` • ${supaRes.updatedCount} actualizadas en Supabase`;
 
-      const summary = `✓ Modo Solo Datos Reales activado: ${stats.exactCorners} paradas con esquina real exacta visibles en el mapa y ${pendingManual} ocultas como pendientes para ubicar manualmente abajo${cloudNote}.`;
+      const summary = `✓ Modo Solo Datos Reales activado: ${stats.exactCorners} paradas reales verificadas${poiNote} visibles en el mapa y solo ${pendingManual} pendientes abajo${cloudNote}.`;
       setImportFeedback({
         type: supaRes.error ? "info" : "success",
         message: summary,
@@ -1428,6 +1436,7 @@ export default function AdminParadasPage() {
 
         {/* Interactive 1-Click Stop Location Editor */}
         <StopLocationPicker
+          refreshKey={pickerRefreshKey}
           onStopSaved={(msg) => {
             showToast(msg);
             void refreshHealth();

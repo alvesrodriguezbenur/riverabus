@@ -10,11 +10,18 @@ const OVERPASS_ENDPOINTS = [
   "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
 ];
 
-// Descarga en 1 sola consulta todas las calles con nombre dentro de Ciudad de Rivera (Uruguay)
-const RIVERA_STREETS_QUERY = `[out:json][timeout:25];
+// Descarga en 1 sola consulta todas las calles + POIs (escuelas, liceos, plazas, clubes, policlínicas) de Ciudad de Rivera (Uruguay)
+const RIVERA_STREETS_AND_POIS_QUERY = `[out:json][timeout:25];
 area["ISO3166-2"="UY-RV"]->.rivera;
-way["highway"]["name"](area.rivera)(-30.968,-55.605,-30.880,-55.512);
-out body;
+(
+  way["highway"]["name"](area.rivera)(-30.970,-55.610,-30.878,-55.508);
+  node["name"](area.rivera)(-30.970,-55.610,-30.878,-55.508);
+  way["name"]["amenity"](area.rivera)(-30.970,-55.610,-30.878,-55.508);
+  way["name"]["leisure"](area.rivera)(-30.970,-55.610,-30.878,-55.508);
+  way["name"]["building"](area.rivera)(-30.970,-55.610,-30.878,-55.508);
+  way["name"]["healthcare"](area.rivera)(-30.970,-55.610,-30.878,-55.508);
+);
+out body center;
 >;
 out skel qt;`;
 
@@ -25,23 +32,37 @@ interface StopInput {
   lng: number;
 }
 
-interface OsmNode {
-  type: "node";
+interface OsmElement {
+  type: "node" | "way" | "relation";
   id: number;
-  lat: number;
-  lon: number;
+  lat?: number;
+  lon?: number;
+  center?: { lat: number; lon: number };
+  nodes?: number[];
+  tags?: Record<string, string>;
 }
 
-interface OsmWay {
-  type: "way";
-  id: number;
-  nodes?: number[];
-  tags?: { name?: string; highway?: string };
+interface StreetRecord {
+  rawName: string;
+  normName: string;
+  tokens: string[];
+  allWords: string[];
+  nodeIds: number[];
+}
+
+interface PoiRecord {
+  rawName: string;
+  normName: string;
+  tokens: string[];
+  numbers: string[];
+  lat: number;
+  lng: number;
 }
 
 interface StreetGraphCache {
   fetchedAt: number;
-  streets: Map<string, { rawName: string; tokens: string[]; nodeIds: number[] }>;
+  streets: Map<string, StreetRecord>;
+  pois: PoiRecord[];
   nodes: Map<number, { lat: number; lng: number }>;
   allStreetNodes: { lat: number; lng: number }[];
 }
@@ -51,27 +72,109 @@ const CACHE_TTL_MS = 1000 * 60 * 30; // 30 minutes
 
 const STOP_WORDS = new Set([
   "av", "avda", "avenida", "calle", "cno", "camino", "bvar", "bulevar", "bv",
-  "dr", "dra", "gral", "general", "cnel", "coronel", "pres", "presidente",
-  "pte", "prof", "ing", "esc", "escuela", "plaza", "pza", "de", "del", "la",
-  "las", "los", "el", "y", "e", "n", "nro", "no", "mon", "mons", "monsenor",
-  "hnos", "hermanos", "sta", "santa", "santo", "san", "ruta", "pasaje", "pje",
+  "dr", "dra", "doctor", "doctora", "gral", "general", "cnel", "coronel",
+  "pres", "presidente", "pte", "brig", "brigadier", "prof", "ing",
+  "don", "dona", "de", "del", "la", "las", "los", "el", "y", "e",
+  "n", "nro", "no", "mon", "mons", "monsenor", "hnos", "hermanos",
+  "sta", "santa", "santo", "san", "pasaje", "pje",
 ]);
 
+// Known Rivera street abbreviations & spelling variants used by Micro Ltda. vs OpenStreetMap
+const RIVERA_ALIASES: [RegExp, string][] = [
+  [/\bdamboriarena\b/g, "damborearena"],
+  [/\bespaltes\b/g, "espalter"],
+  [/\bmendoca\b/g, "mendoza"],
+  [/\bvazquez\b/g, "vasquez"],
+  [/\bgarragorry\b/g, "garragorri"],
+  [/\bhofman\b/g, "hoffmann"],
+  [/\bcuencas\b/g, "cuenca"],
+  [/\bpachiarotti\b/g, "pacchiarotti"],
+  [/\bj\s+b\s+y\s+ordonez\b/g, "jose batlle y ordonez"],
+  [/\bb\s+y\s+ordonez\b/g, "batlle y ordonez"],
+  [/\bf\s+a\s+(de\s+)?figueroa\b/g, "francisco acuna de figueroa"],
+  [/\bl\s+a\s+(de\s+)?herrera\b/g, "luis alberto de herrera"],
+  [/\bl\s+b\s+berres\b/g, "luis batlle berres"],
+  [/\bo\s+d\s+gestido\b/g, "oscar diego gestido"],
+  [/\bj\s+e\s+rodo\b/g, "jose enrique rodo"],
+  [/\bj\s+p\s+varela\b/g, "jose pedro varela"],
+  [/\ba\s+saravia\b/g, "aparicio saravia"],
+  [/\bf\s+serralta\b/g, "florencio serralta"],
+  [/\bm\s+oribe\b/g, "manuel oribe"],
+  [/\bb\s+freitas\b/g, "bernardino freitas"],
+  [/\bf\s+munoz\b/g, "faustino munoz"],
+  [/\ba\s+lussich\b/g, "antonio lussich"],
+  [/\bp\s+harris\b/g, "paul harris"],
+  [/\bj\s+de\s+ibarbourou\b/g, "juana de ibarbourou"],
+  [/\bm\s+barreiro\b/g, "miguel barreiro"],
+  [/\bd\s+lamas\b/g, "diego lamas"],
+  [/\bc\s+reyles\b/g, "carlos reyles"],
+  [/\ba\s+nieto\s+clavera\b/g, "alberto nieto clavera"],
+  [/\bpolocastro\b/g, "polocastro"],
+];
+
 function normalizeText(input: string): string {
-  return input
+  let out = input
+    .replace(/[º°]/g, " ")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9\s]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+
+  for (const [pattern, replacement] of RIVERA_ALIASES) {
+    out = out.replace(pattern, replacement);
+  }
+  return out.replace(/\s+/g, " ").trim();
 }
 
 function significantTokens(input: string): string[] {
   const norm = normalizeText(input);
   return norm
     .split(" ")
-    .filter((t) => t.length >= 2 && !STOP_WORDS.has(t));
+    .filter((t) => (t.length >= 2 || /^\d+$/.test(t)) && !STOP_WORDS.has(t));
+}
+
+function extractInitials(input: string): string[] {
+  const norm = normalizeText(input);
+  return norm.split(" ").filter((t) => t.length === 1 && /[a-z]/.test(t));
+}
+
+function extractNumbers(input: string): string[] {
+  const norm = normalizeText(input);
+  return norm.match(/\d+/g) ?? [];
+}
+
+function levenshtein(a: string, b: string): number {
+  if (a === b) return 0;
+  if (Math.abs(a.length - b.length) > 2) return 99;
+  const dp: number[] = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = dp[0];
+    dp[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const temp = dp[j];
+      if (a[i - 1] === b[j - 1]) {
+        dp[j] = prev;
+      } else {
+        dp[j] = 1 + Math.min(prev, dp[j], dp[j - 1]);
+      }
+      prev = temp;
+    }
+  }
+  return dp[b.length];
+}
+
+function tokenMatches(queryTk: string, candidateTk: string): number {
+  if (queryTk === candidateTk) return 2.5;
+  if (queryTk.length >= 4 && candidateTk.startsWith(queryTk)) return 2.0;
+  if (candidateTk.length >= 4 && queryTk.startsWith(candidateTk)) return 1.8;
+  if (queryTk.length >= 5 && candidateTk.length >= 5) {
+    const maxDist = queryTk.length >= 8 ? 2 : 1;
+    const dist = levenshtein(queryTk, candidateTk);
+    if (dist <= maxDist) return dist === 1 ? 2.0 : 1.6;
+  }
+  return 0;
 }
 
 function distMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -86,6 +189,33 @@ function distMeters(lat1: number, lng1: number, lat2: number, lng2: number): num
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+function splitIntersectionName(rawName: string): string[] {
+  // 1. Protect "Batlle y Ordóñez" / "B. y Ordóñez" from being split on " y "
+  const protectedName = rawName.replace(
+    /\b(batlle|b\.?)\s+y\s+(ord[oó]ñez|ordonez)\b/gi,
+    "$1 __Y__ $2"
+  );
+
+  // 2. First split on explicit dash or slash separators ("A. Saravia - G. Pérez")
+  let parts = protectedName
+    .split(/\s*[-–/]\s*/)
+    .map((p) => p.replace(/__Y__/g, "y").trim())
+    .filter(Boolean);
+
+  // 3. Only if there was no dash/slash, split on " y " ("Atilio Paiva Olivera y Francisco Acuña de Figueroa")
+  if (parts.length === 1) {
+    const byY = protectedName
+      .split(/\s+y\s+/i)
+      .map((p) => p.replace(/__Y__/g, "y").trim())
+      .filter(Boolean);
+    if (byY.length >= 2) {
+      parts = byY;
+    }
+  }
+
+  return parts;
+}
+
 async function getRiveraStreetGraph(): Promise<StreetGraphCache> {
   if (cachedGraph && Date.now() - cachedGraph.fetchedAt < CACHE_TTL_MS) {
     return cachedGraph;
@@ -95,7 +225,7 @@ async function getRiveraStreetGraph(): Promise<StreetGraphCache> {
 
   for (const endpoint of OVERPASS_ENDPOINTS) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 24000);
+    const timeoutId = setTimeout(() => controller.abort(), 25000);
     try {
       const resp = await fetch(endpoint, {
         method: "POST",
@@ -104,7 +234,7 @@ async function getRiveraStreetGraph(): Promise<StreetGraphCache> {
           Accept: "application/json",
           "User-Agent": "RiveraBus/1.0 (+https://riverabus.vercel.app)",
         },
-        body: `data=${encodeURIComponent(RIVERA_STREETS_QUERY)}`,
+        body: `data=${encodeURIComponent(RIVERA_STREETS_AND_POIS_QUERY)}`,
         signal: controller.signal,
         cache: "no-store",
       });
@@ -116,14 +246,13 @@ async function getRiveraStreetGraph(): Promise<StreetGraphCache> {
         continue;
       }
 
-      const data = JSON.parse(text) as { elements?: (OsmNode | OsmWay)[] };
+      const data = JSON.parse(text) as { elements?: OsmElement[] };
       if (!Array.isArray(data.elements)) continue;
 
       const nodes = new Map<number, { lat: number; lng: number }>();
-      const streets = new Map<
-        string,
-        { rawName: string; tokens: string[]; nodeIds: number[] }
-      >();
+      const streets = new Map<string, StreetRecord>();
+      const pois: PoiRecord[] = [];
+      const seenPoiKeys = new Set<string>();
 
       for (const el of data.elements) {
         if (el.type === "node" && typeof el.lat === "number" && typeof el.lon === "number") {
@@ -133,8 +262,12 @@ async function getRiveraStreetGraph(): Promise<StreetGraphCache> {
 
       const usedNodeIds = new Set<number>();
       for (const el of data.elements) {
-        if (el.type === "way" && el.tags?.name && Array.isArray(el.nodes)) {
-          const norm = normalizeText(el.tags.name);
+        const name = el.tags?.name?.trim();
+        if (!name) continue;
+
+        // Index named streets
+        if (el.type === "way" && el.tags?.highway && Array.isArray(el.nodes)) {
+          const norm = normalizeText(name);
           if (!norm) continue;
           const existing = streets.get(norm);
           const validIds = el.nodes.filter((nid) => nodes.has(nid));
@@ -143,11 +276,33 @@ async function getRiveraStreetGraph(): Promise<StreetGraphCache> {
             existing.nodeIds.push(...validIds);
           } else {
             streets.set(norm, {
-              rawName: el.tags.name,
-              tokens: significantTokens(el.tags.name),
+              rawName: name,
+              normName: norm,
+              tokens: significantTokens(name),
+              allWords: norm.split(" ").filter(Boolean),
               nodeIds: [...validIds],
             });
           }
+          continue;
+        }
+
+        // Index named POIs (schools, liceos, plazas, clubs, policlinics, UTEC, landmarks)
+        const lat = el.type === "node" ? el.lat : el.center?.lat;
+        const lng = el.type === "node" ? el.lon : el.center?.lon;
+        if (typeof lat === "number" && typeof lng === "number") {
+          const norm = normalizeText(name);
+          if (!norm) continue;
+          const dedupKey = `${norm}|${lat.toFixed(4)}|${lng.toFixed(4)}`;
+          if (seenPoiKeys.has(dedupKey)) continue;
+          seenPoiKeys.add(dedupKey);
+          pois.push({
+            rawName: name,
+            normName: norm,
+            tokens: significantTokens(name),
+            numbers: extractNumbers(name),
+            lat,
+            lng,
+          });
         }
       }
 
@@ -160,6 +315,7 @@ async function getRiveraStreetGraph(): Promise<StreetGraphCache> {
       cachedGraph = {
         fetchedAt: Date.now(),
         streets,
+        pois,
         nodes,
         allStreetNodes,
       };
@@ -170,44 +326,137 @@ async function getRiveraStreetGraph(): Promise<StreetGraphCache> {
     }
   }
 
-  throw new Error(`No se pudo descargar el callejero de Rivera desde OpenStreetMap (${lastError})`);
+  throw new Error(
+    `No se pudo descargar el callejero de Rivera desde OpenStreetMap (${lastError})`
+  );
 }
 
 function findMatchingStreets(
   part: string,
   graph: StreetGraphCache
-): { rawName: string; nodeIds: number[] }[] {
+): StreetRecord[] {
   const norm = normalizeText(part);
   if (!norm) return [];
 
-  // 1. Exact normalized match
   const exact = graph.streets.get(norm);
   if (exact) return [exact];
 
-  // 2. Significant token matching (handles "F. Serralta" -> "Feliciano Serralta", "A. Saravia" -> "Aparicio Saravia")
   const tokens = significantTokens(part);
   if (tokens.length === 0) return [];
+  const initials = extractInitials(part);
+  const queryNums = extractNumbers(part);
 
-  const scored: { street: { rawName: string; nodeIds: number[] }; score: number }[] = [];
-  for (const [sNorm, st] of graph.streets.entries()) {
-    let hits = 0;
+  const scored: { street: StreetRecord; score: number }[] = [];
+
+  for (const st of graph.streets.values()) {
+    // If query specifies a street/route number (e.g. "Ruta 5", "19 de Junio"), require number match
+    if (queryNums.length > 0) {
+      const stNums = extractNumbers(st.rawName);
+      const hasAllNums = queryNums.every((n) => stNums.includes(n));
+      if (!hasAllNums) continue;
+    }
+
+    let totalScore = 0;
+    let matchedTokens = 0;
+
     for (const tk of tokens) {
-      if (st.tokens.includes(tk)) {
-        hits += 2;
-      } else if (tk.length >= 4 && sNorm.includes(tk)) {
-        hits += 1.5;
+      let bestTkScore = 0;
+      for (const candTk of st.tokens) {
+        const s = tokenMatches(tk, candTk);
+        if (s > bestTkScore) bestTkScore = s;
+      }
+      if (bestTkScore > 0) {
+        matchedTokens += 1;
+        totalScore += bestTkScore;
       }
     }
-    if (hits > 0) {
-      const ratio = hits / (tokens.length * 2);
-      if (ratio >= 0.45) {
-        scored.push({ street: st, score: ratio * 10 + hits });
+
+    if (matchedTokens === 0) continue;
+
+    // Require strong token coverage (especially the surname / main token)
+    const coverage = matchedTokens / tokens.length;
+    if (coverage < 0.5) continue;
+
+    // Bonus if leading initials match candidate's first names (e.g., "A. Saravia" -> "Aparicio Saravia")
+    let initialBonus = 0;
+    for (const init of initials) {
+      if (st.allWords.some((w) => w.length >= 3 && w.startsWith(init))) {
+        initialBonus += 1.2;
+      }
+    }
+
+    scored.push({
+      street: st,
+      score: coverage * 12 + totalScore + initialBonus,
+    });
+  }
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, 10).map((x) => x.street);
+}
+
+function findMatchingPoi(
+  rawName: string,
+  graph: StreetGraphCache
+): { lat: number; lng: number; matchedName: string } | null {
+  const norm = normalizeText(rawName);
+  if (!norm) return null;
+
+  // Never guess generic unnamed codes like "Parada R167" or "Barrio"
+  if (/^parada\s+r\d+$/i.test(norm) || norm === "barrio" || norm === "centro") {
+    return null;
+  }
+
+  const tokens = significantTokens(rawName);
+  if (tokens.length === 0) return null;
+  const queryNums = extractNumbers(rawName);
+
+  let best: { poi: PoiRecord; score: number } | null = null;
+
+  for (const poi of graph.pois) {
+    if (poi.normName === norm) {
+      return { lat: poi.lat, lng: poi.lng, matchedName: poi.rawName };
+    }
+
+    // Strict number matching for numbered institutions ("Escuela 45" must NOT match "Escuela 54")
+    if (queryNums.length > 0) {
+      const hasAllNums = queryNums.every((n) => poi.numbers.includes(n));
+      if (!hasAllNums) continue;
+    }
+
+    let score = 0;
+    let matched = 0;
+    for (const tk of tokens) {
+      let bestTk = 0;
+      for (const cand of poi.tokens) {
+        const s = tokenMatches(tk, cand);
+        if (s > bestTk) bestTk = s;
+      }
+      if (bestTk > 0) {
+        matched += 1;
+        score += bestTk;
+      }
+    }
+
+    const coverage = matched / tokens.length;
+    // Require high precision so we never place a stop at a wrong landmark
+    const minCoverage = tokens.length === 1 ? 1.0 : 0.75;
+    if (coverage >= minCoverage && score >= (tokens.length === 1 ? 2.5 : 3.5)) {
+      const total = coverage * 10 + score;
+      if (!best || total > best.score) {
+        best = { poi, score: total };
       }
     }
   }
 
-  scored.sort((a, b) => b.score - a.score);
-  return scored.slice(0, 4).map((x) => x.street);
+  if (best) {
+    return {
+      lat: best.poi.lat,
+      lng: best.poi.lng,
+      matchedName: best.poi.rawName,
+    };
+  }
+  return null;
 }
 
 function nearestNodeTo(
@@ -241,21 +490,18 @@ export async function POST(req: NextRequest) {
     const graph = await getRiveraStreetGraph();
 
     let exactCorners = 0;
+    let exactPois = 0;
     let streetMatches = 0;
     let snappedToNearestRoad = 0;
 
     const results = stops.map((st) => {
-      // Split intersection like "A. Saravia - G. Pérez" or "Ceballos y Sarandí"
-      const parts = st.name
-        .split(/\s*[-–/]\s*|\s+y\s+/i)
-        .map((p) => p.trim())
-        .filter(Boolean);
+      const parts = splitIntersectionName(st.name);
 
       if (parts.length >= 2) {
         const matchesA = findMatchingStreets(parts[0], graph);
         const matchesB = findMatchingStreets(parts[1], graph);
 
-        // Priority 1: Shared node or closest node pair (< 75m) between Street A and Street B
+        // Priority 1: Shared node or closest node pair (<= 110m for boulevards/roundabouts)
         if (matchesA.length > 0 && matchesB.length > 0) {
           let bestPt: { lat: number; lng: number } | null = null;
           let bestPairDist = Infinity;
@@ -263,7 +509,6 @@ export async function POST(req: NextRequest) {
           for (const stA of matchesA) {
             const setA = new Set(stA.nodeIds);
             for (const stB of matchesB) {
-              // Fast exact shared node check
               for (const nid of stB.nodeIds) {
                 if (setA.has(nid)) {
                   const pt = graph.nodes.get(nid);
@@ -276,7 +521,6 @@ export async function POST(req: NextRequest) {
               }
               if (bestPairDist === 0) break;
 
-              // Otherwise closest pair of nodes between both streets (e.g. dual carriageway / roundabout)
               for (const nidA of stA.nodeIds) {
                 const ptA = graph.nodes.get(nidA);
                 if (!ptA) continue;
@@ -297,7 +541,7 @@ export async function POST(req: NextRequest) {
             if (bestPairDist === 0) break;
           }
 
-          if (bestPt && bestPairDist <= 80) {
+          if (bestPt && bestPairDist <= 110) {
             exactCorners += 1;
             return {
               id: st.id,
@@ -308,7 +552,7 @@ export async function POST(req: NextRequest) {
           }
         }
 
-        // Priority 2: Match at least Street A (or Street B) and pick the real street node closest to the stop's corridor
+        // Priority 2: Match at least Street A (or Street B) - marked unverified so it stays hidden until confirmed
         const singleMatches = matchesA.length > 0 ? matchesA : matchesB;
         if (singleMatches.length > 0) {
           const pts = singleMatches[0].nodeIds
@@ -326,6 +570,20 @@ export async function POST(req: NextRequest) {
           }
         }
       } else if (parts.length === 1) {
+        // Priority 1B: Named POI in Rivera (Schools, Liceos, UTEC, Plazas, Clubs, Policlinics, Landmarks)
+        const poi = findMatchingPoi(parts[0], graph);
+        if (poi) {
+          exactPois += 1;
+          exactCorners += 1;
+          return {
+            id: st.id,
+            lat: Number(poi.lat.toFixed(6)),
+            lng: Number(poi.lng.toFixed(6)),
+            quality: "exact_corner" as const,
+          };
+        }
+
+        // Single street name without cross street -> street_match (pending manual corner)
         const matches = findMatchingStreets(parts[0], graph);
         if (matches.length > 0) {
           const pts = matches[0].nodeIds
@@ -344,7 +602,7 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      // Priority 3: Snap to nearest real street node in Rivera (guarantees 0 stops in empty fields)
+      // Priority 3: Snap to nearest real street node (marked unverified -> hidden from public map)
       const nearestRoad = nearestNodeTo(st.lat, st.lng, graph.allStreetNodes);
       snappedToNearestRoad += 1;
       return {
@@ -358,9 +616,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       ok: true,
       streetsIndexed: graph.streets.size,
+      poisIndexed: graph.pois.length,
       stats: {
         total: results.length,
         exactCorners,
+        exactPois,
         streetMatches,
         snappedToNearestRoad,
       },

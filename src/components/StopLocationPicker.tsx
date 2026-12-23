@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 
 interface StopLocationPickerProps {
+  refreshKey?: number;
   onStopSaved?: (message: string) => void;
 }
 
@@ -46,6 +47,7 @@ const OSM_STYLE: maplibregl.StyleSpecification = {
 };
 
 export default function StopLocationPicker({
+  refreshKey = 0,
   onStopSaved,
 }: StopLocationPickerProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
@@ -73,7 +75,7 @@ export default function StopLocationPicker({
 
   useEffect(() => {
     setCoordMap(loadGeocodedStopCoords());
-  }, []);
+  }, [refreshKey]);
 
   const enrichedStops = useMemo(() => {
     return RIVERA_STOPS.map((s) => {
